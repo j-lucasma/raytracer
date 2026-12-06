@@ -225,20 +225,64 @@ inline void drawCommandConsole(AppState& app) {
         focusInput = true;
     };
 
-    ImGui::Begin("Console de comandos");
-    ImGui::TextWrapped("Edite parametros durante a execucao. Enter executa o comando.");
-    if (ImGui::InputText("##runtime_command", command, sizeof(command),
-                         ImGuiInputTextFlags_EnterReturnsTrue)) execute();
+    ImGui::Begin("Console | Comandos em tempo real");
+    ImGui::TextDisabled("Altere a cena sem reiniciar. Digite 'help' para consultar os comandos.");
+    ImGui::Text("Objeto selecionado: %s",
+        (app.selectedId >= 0 && app.selectedId < (int)app.scene.prims.size())
+            ? ("#" + std::to_string(app.selectedId)).c_str() : "nenhum");
+    ImGui::Separator();
+
+    if (ImGui::CollapsingHeader("Ajuda rapida / Referencia", ImGuiTreeNodeFlags_DefaultOpen)) {
+        if (ImGui::TreeNode("Camera e projecao")) {
+            ImGui::BulletText("camera eye x y z | camera at x y z | camera up x y z");
+            ImGui::BulletText("camera d valor | camera projection perspective|orthographic|oblique");
+            ImGui::BulletText("zoom in | zoom out");
+            ImGui::TreePop();
+        }
+        if (ImGui::TreeNode("Renderizacao")) {
+            ImGui::BulletText("render resolution 500..1600");
+            ImGui::TreePop();
+        }
+        if (ImGui::TreeNode("Objetos (use a selecao no painel Objetos)")) {
+            ImGui::BulletText("object move dx dy dz");
+            ImGui::BulletText("object rotate x|y|z graus");
+            ImGui::BulletText("object scale sx sy sz");
+            ImGui::TreePop();
+        }
+        if (ImGui::TreeNode("Materiais (indice comeca em zero)")) {
+            ImGui::BulletText("material diffuse indice r g b  (RGB entre 0 e 1)");
+            ImGui::BulletText("material shininess indice valor  (1 a 1024)");
+            ImGui::TreePop();
+        }
+        if (ImGui::TreeNode("Iluminacao (indice comeca em zero)")) {
+            ImGui::BulletText("light intensity indice valor  (0 a 20)");
+            ImGui::BulletText("light color indice r g b  (RGB entre 0 e 1)");
+            ImGui::BulletText("light position indice x y z");
+            ImGui::TreePop();
+        }
+    }
+
+    ImGui::Separator();
+    ImGui::Text("Entrada de comando");
+    const bool submitByEnter = ImGui::InputText("##runtime_command", command, sizeof(command),
+        ImGuiInputTextFlags_EnterReturnsTrue);
+    if (submitByEnter) execute();
     ImGui::SameLine();
-    if (ImGui::Button("Executar")) execute();
+    if (ImGui::Button("Executar") && command[0] != '\\0') execute();
     ImGui::SameLine();
-    if (ImGui::Button("Limpar")) output.clear();
+    if (ImGui::Button("Limpar historico")) output.clear();
     if (focusInput) {
         ImGui::SetKeyboardFocusHere(-1);
         focusInput = false;
     }
+
     ImGui::Separator();
-    ImGui::TextWrapped("%s", output.c_str());
+    ImGui::Text("Historico e mensagens");
+    ImGui::BeginChild("##runtime_console_log", ImVec2(0, 145), true);
+    ImGui::TextUnformatted(output.c_str());
+    if (ImGui::GetScrollY() >= ImGui::GetScrollMaxY() - 4.0f)
+        ImGui::SetScrollHereY(1.0f);
+    ImGui::EndChild();
     ImGui::End();
 }
 
