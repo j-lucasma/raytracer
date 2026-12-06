@@ -6,6 +6,8 @@
 #include <string>
 #include <cstdlib>
 #include <cstdio>
+#include <sstream>
+#include <cmath>
 
 // Wrapper de exportacao PNG implementado em main.cpp.
 int savePNG(const char* filename, int w, int h, int comp, const void* data, int strideBytes);
@@ -64,6 +66,128 @@ static void applyPresetPadrao(AppState& app) {
     app.camera.ymin=-0.5f; app.camera.ymax=0.5f;
     app.camera.mode = ProjectionMode::Perspective;
     app.needsRedraw = true;
+}
+
+
+// ---------- Console de comandos em tempo real ----------
+// Comandos: help | camera eye x y z | camera at x y z | camera up x y z
+// camera d valor | camera projection perspective|orthographic|oblique
+// zoom in|out | render resolution 500..1600
+// object move dx dy dz (exige objeto selecionado)
+// light intensity indice valor
+inline void drawCommandConsole(AppState& app) {
+    static char command[256] = "";
+    static std::string output =
+        "Console pronta. Digite 'help' para ver os comandos.\n";
+    static bool focusInput = false;
+
+    auto report = [&](const std::string& message) {
+        output += message + "\n";
+        if (output.size() > 6000) output.erase(0, output.size() - 6000);
+    };
+
+    auto execute = [&]() {
+        std::string line(command);
+        std::stringstream ss(line);
+        std::string group, action;
+        ss >> group >> action;
+        if (group.empty()) return;
+
+        if (group == "help") {
+            report("camera eye|at|up x y z | camera d valor | camera projection perspective|orthographic|oblique");
+            report("zoom in|out | render resolution 500..1600 | object move dx dy dz | light intensity indice valor");
+        } else if (group == "camera" &&
+                   (action == "eye" || action == "at" || action == "up")) {
+            Vec3 value;
+            if (!(ss >> value.x >> value.y >> value.z) ||
+                !std::isfinite(value.x) || !std::isfinite(value.y) || !std::isfinite(value.z)) {
+                report("Uso: camera " + action + " x y z (valores finitos)");
+            } else {
+                if (action == "eye") app.camera.eye = value;
+                if (action == "at")  app.camera.at = value;
+                if (action == "up")  app.camera.up = value;
+                app.needsRedraw = true;
+                report("Camera " + action + " atualizada.");
+            }
+        } else if (group == "camera" && action == "d") {
+            float value;
+            if (!(ss >> value) || !std::isfinite(value) || value <= 0.0001f)
+                report("Uso: camera d valor (valor > 0)");
+            else {
+                app.camera.d = value;
+                app.needsRedraw = true;
+                report("Distancia focal atualizada.");
+            }
+        } else if (group == "camera" && action == "projection") {
+            std::string mode; ss >> mode;
+            if (mode == "perspective") app.camera.mode = ProjectionMode::Perspective;
+            else if (mode == "orthographic") app.camera.mode = ProjectionMode::Orthographic;
+            else if (mode == "oblique") app.camera.mode = ProjectionMode::Oblique;
+            else { report("Projecao invalida: perspective, orthographic ou oblique."); return; }
+            app.needsRedraw = true;
+            report("Projecao atualizada.");
+        } else if (group == "zoom" && (action == "in" || action == "out")) {
+            if (action == "in") app.camera.zoomIn(0.8f);
+            else app.camera.zoomOut(1.25f);
+            app.needsRedraw = true;
+            report("Zoom aplicado.");
+        } else if (group == "render" && action == "resolution") {
+            int value;
+            if (!(ss >> value) || value < 500 || value > 1600) {
+                report("Resolucao deve estar entre 500 e 1600.");
+            } else {
+                app.camera.W = app.camera.H = value;
+                app.pixels.assign((size_t)value * value * 3, 255);
+                app.needsRedraw = true;
+                report("Resolucao definida para " + std::to_string(value) + "x" + std::to_string(value) + ".");
+            }
+        } else if (group == "object" && action == "move") {
+            Vec3 delta;
+            if (app.selectedId < 0 || app.selectedId >= (int)app.scene.prims.size()) {
+                report("Selecione um objeto na imagem ou na lista antes de mover.");
+            } else if (!(ss >> delta.x >> delta.y >> delta.z) ||
+                       !std::isfinite(delta.x) || !std::isfinite(delta.y) || !std::isfinite(delta.z)) {
+                report("Uso: object move dx dy dz");
+            } else {
+                Primitive& p = app.scene.prims[app.selectedId];
+                p.transform = Mat4::translation(delta) * p.transform;
+                p.bake();
+                app.needsRedraw = true;
+                report("Translacao aplicada ao objeto selecionado.");
+            }
+        } else if (group == "light" && action == "intensity") {
+            int index; float value;
+            if (!(ss >> index >> value) || index < 0 ||
+                index >= (int)app.scene.lights.size() ||
+                !std::isfinite(value) || value < 0.0f || value > 20.0f) {
+                report("Uso: light intensity indice valor (indice valido; valor 0..20)");
+            } else {
+                app.scene.lights[index].intensity = value;
+                app.needsRedraw = true;
+                report("Intensidade da luz atualizada.");
+            }
+        } else {
+            report("Comando desconhecido ou argumentos invalidos. Digite 'help'.");
+        }
+        command[0] = '\0';
+        focusInput = true;
+    };
+
+    ImGui::Begin("Console de comandos");
+    ImGui::TextWrapped("Edite parametros durante a execucao. Enter executa o comando.");
+    if (ImGui::InputText("##runtime_command", command, sizeof(command),
+                         ImGuiInputTextFlags_EnterReturnsTrue)) execute();
+    ImGui::SameLine();
+    if (ImGui::Button("Executar")) execute();
+    ImGui::SameLine();
+    if (ImGui::Button("Limpar")) output.clear();
+    if (focusInput) {
+        ImGui::SetKeyboardFocusHere(-1);
+        focusInput = false;
+    }
+    ImGui::Separator();
+    ImGui::TextWrapped("%s", output.c_str());
+    ImGui::End();
 }
 
 // ---------- Painel principal (chamado a cada frame) ----------
@@ -373,4 +497,6 @@ inline void drawGUI(AppState& app) {
     ImGui::BulletText("Arraste com botao direito para orbitar a camera");
     ImGui::BulletText("Scroll do mouse: zoom in/out");
     ImGui::End();
+
+    drawCommandConsole(app);
 }
