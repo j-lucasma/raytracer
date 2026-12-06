@@ -83,6 +83,8 @@ inline void drawCommandConsole(AppState& app) {
     static std::string output =
         "Console pronta. Digite 'help' para ver os comandos.\n";
     static bool focusInput = false;
+    static std::vector<std::string> commandHistory;
+    static int historyIndex = -1;
 
     auto report = [&](const std::string& message) {
         output += message + "\n";
@@ -91,6 +93,11 @@ inline void drawCommandConsole(AppState& app) {
 
     auto execute = [&]() {
         std::string line(command);
+        if (line.empty()) return;
+        if (commandHistory.empty() || commandHistory.back() != line) commandHistory.push_back(line);
+        if (commandHistory.size() > 100) commandHistory.erase(commandHistory.begin());
+        historyIndex = -1;
+        report("> " + line);
         std::stringstream ss(line);
         std::string group, action;
         ss >> group >> action;
@@ -123,6 +130,14 @@ inline void drawCommandConsole(AppState& app) {
                 app.camera.d = value;
                 app.needsRedraw = true;
                 report("Distancia focal atualizada.");
+            }
+        } else if (group == "camera" && action == "bounds") {
+            float xmin, xmax, ymin, ymax;
+            if (!(ss >> xmin >> xmax >> ymin >> ymax) || !std::isfinite(xmin) || !std::isfinite(xmax) || !std::isfinite(ymin) || !std::isfinite(ymax) || xmin >= xmax || ymin >= ymax || (xmax-xmin) > 100.0f || (ymax-ymin) > 100.0f) {
+                report("Uso: camera bounds xmin xmax ymin ymax (min < max; amplitude <= 100)");
+            } else {
+                app.camera.xmin=xmin; app.camera.xmax=xmax; app.camera.ymin=ymin; app.camera.ymax=ymax;
+                app.needsRedraw = true; report("Limites do plano de projecao atualizados.");
             }
         } else if (group == "camera" && action == "projection") {
             std::string mode; ss >> mode;
@@ -235,7 +250,8 @@ inline void drawCommandConsole(AppState& app) {
     if (ImGui::CollapsingHeader("Ajuda rapida / Referencia", ImGuiTreeNodeFlags_DefaultOpen)) {
         if (ImGui::TreeNode("Camera e projecao")) {
             ImGui::BulletText("camera eye x y z | camera at x y z | camera up x y z");
-            ImGui::BulletText("camera d valor | camera projection perspective|orthographic|oblique");
+            ImGui::BulletText("camera d valor | camera bounds xmin xmax ymin ymax");
+            ImGui::BulletText("camera projection perspective|orthographic|oblique");
             ImGui::BulletText("zoom in | zoom out");
             ImGui::TreePop();
         }
@@ -269,6 +285,18 @@ inline void drawCommandConsole(AppState& app) {
     if (submitByEnter) execute();
     ImGui::SameLine();
     if (ImGui::Button("Executar") && command[0] != '\\0') execute();
+    ImGui::SameLine();
+    if (ImGui::Button("Anterior") && !commandHistory.empty()) {
+        if (historyIndex < 0) historyIndex = (int)commandHistory.size()-1;
+        else if (historyIndex > 0) --historyIndex;
+        std::snprintf(command, sizeof(command), "%s", commandHistory[historyIndex].c_str()); focusInput = true;
+    }
+    ImGui::SameLine();
+    if (ImGui::Button("Proximo") && historyIndex >= 0) {
+        if (historyIndex+1 < (int)commandHistory.size()) { ++historyIndex; std::snprintf(command,sizeof(command),"%s",commandHistory[historyIndex].c_str()); }
+        else { historyIndex=-1; command[0]=0; }
+        focusInput = true;
+    }
     ImGui::SameLine();
     if (ImGui::Button("Limpar historico")) output.clear();
     if (focusInput) {
