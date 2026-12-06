@@ -1,5 +1,6 @@
 #include "../src/camera.h"
 #include "../src/mat4.h"
+#include "../src/primitives.h"
 #include <cassert>
 #include <cmath>
 #include <cstdio>
@@ -64,6 +65,67 @@ int main() {
     assert(near(twice.y, point.y));
     assert(near(twice.z, point.z));
 
-    std::puts("Core tests passed: camera, projections and plane reflection.");
+
+    // Intersecoes analiticas e transformacoes de primitivas.
+    {
+        Primitive sphere;
+        sphere.type = PrimType::Sphere;
+        sphere.center = Vec3(0, 0, 0);
+        sphere.radius = 1.0f;
+        sphere.transform = Mat4::translation(Vec3(2, 2, 2));
+        sphere.bake();
+
+        Ray hitRay(Vec3(2, 2, 5), Vec3(0, 0, -1));
+        HitRecord hit;
+        assert(sphere.intersect(hitRay, hit));
+        assert(near(hit.t, 2.0f));
+        assert(near(hit.point.x, 2.0f) && near(hit.point.y, 2.0f));
+        assert(near(hit.point.z, 3.0f));
+        assert(finiteVec(hit.normal));
+
+        Ray missRay(Vec3(5, 5, 5), Vec3(0, 0, -1));
+        HitRecord miss;
+        assert(!sphere.intersect(missRay, miss));
+
+        Vec3 mn, mx;
+        sphere.computeAABB(mn, mx);
+        assert(near(mn.x, 1.0f) && near(mx.x, 3.0f));
+        assert(near(mn.y, 1.0f) && near(mx.y, 3.0f));
+        assert(near(mn.z, 1.0f) && near(mx.z, 3.0f));
+    }
+
+    {
+        Primitive cylinder;
+        cylinder.type = PrimType::Cylinder;
+        cylinder.center = Vec3(0, 0, 0);
+        cylinder.radius = 1.0f;
+        cylinder.height = 2.0f;
+        cylinder.transform = Mat4::translation(Vec3(2, 1, 2));
+        cylinder.bake();
+
+        Ray ray(Vec3(4, 2, 2), Vec3(-1, 0, 0));
+        HitRecord hit;
+        assert(cylinder.intersect(ray, hit));
+        assert(near(hit.point.x, 3.0f));
+        assert(near(hit.point.y, 2.0f));
+        assert(near(hit.point.z, 2.0f));
+    }
+
+    {
+        Primitive cone;
+        cone.type = PrimType::Cone;
+        cone.center = Vec3(0, 0, 0);
+        cone.radius = 1.0f;
+        cone.height = 2.0f;
+        cone.transform = Mat4::translation(Vec3(2, 1, 2));
+        cone.bake();
+
+        Ray ray(Vec3(2, 2, 5), Vec3(0, 0, -1));
+        HitRecord hit;
+        assert(cone.intersect(ray, hit));
+        assert(finiteVec(hit.normal));
+    }
+
+    std::puts("Core tests passed: camera, projections, reflection and primitive intersections.");
     return 0;
 }
