@@ -75,6 +75,9 @@ static void applyPresetPadrao(AppState& app) {
 // zoom in|out | render resolution 500..1600
 // object move dx dy dz (exige objeto selecionado)
 // light intensity indice valor
+// object rotate x|y|z graus | object scale sx sy sz
+// material diffuse indice r g b | material shininess indice valor
+// light color indice r g b | light position indice x y z
 inline void drawCommandConsole(AppState& app) {
     static char command[256] = "";
     static std::string output =
@@ -95,7 +98,10 @@ inline void drawCommandConsole(AppState& app) {
 
         if (group == "help") {
             report("camera eye|at|up x y z | camera d valor | camera projection perspective|orthographic|oblique");
-            report("zoom in|out | render resolution 500..1600 | object move dx dy dz | light intensity indice valor");
+            report("zoom in|out | render resolution 500..1600");
+            report("object move dx dy dz | object rotate x|y|z graus | object scale sx sy sz");
+            report("material diffuse indice r g b | material shininess indice valor");
+            report("light intensity indice valor | light color indice r g b | light position indice x y z");
         } else if (group == "camera" &&
                    (action == "eye" || action == "at" || action == "up")) {
             Vec3 value;
@@ -154,6 +160,52 @@ inline void drawCommandConsole(AppState& app) {
                 p.bake();
                 app.needsRedraw = true;
                 report("Translacao aplicada ao objeto selecionado.");
+            }
+        } else if (group == "object" && (action == "rotate" || action == "scale")) {
+            if (app.selectedId < 0 || app.selectedId >= (int)app.scene.prims.size()) {
+                report("Selecione um objeto antes de transforma-lo.");
+            } else {
+                Primitive& p = app.scene.prims[app.selectedId];
+                if (action == "rotate") {
+                    std::string axis; float degrees; ss >> axis >> degrees;
+                    if (!ss || !std::isfinite(degrees) || (axis != "x" && axis != "y" && axis != "z")) {
+                        report("Uso: object rotate x|y|z graus");
+                    } else {
+                        const float a = degrees * 3.14159265358979323846f / 180.0f;
+                        Mat4 rotation = axis == "x" ? Mat4::rotateX(a) : axis == "y" ? Mat4::rotateY(a) : Mat4::rotateZ(a);
+                        p.transform = Mat4::translation(p.center) * rotation * Mat4::translation(-p.center) * p.transform;
+                        p.bake(); app.needsRedraw = true; report("Rotacao aplicada ao objeto selecionado.");
+                    }
+                } else {
+                    Vec3 scale;
+                    if (!(ss >> scale.x >> scale.y >> scale.z) || !std::isfinite(scale.x) || !std::isfinite(scale.y) || !std::isfinite(scale.z) || std::abs(scale.x) < 0.001f || std::abs(scale.y) < 0.001f || std::abs(scale.z) < 0.001f) {
+                        report("Uso: object scale sx sy sz (modulo de cada escala >= 0.001)");
+                    } else {
+                        p.transform = Mat4::translation(p.center) * Mat4::scale(scale) * Mat4::translation(-p.center) * p.transform;
+                        p.bake(); app.needsRedraw = true; report("Escala aplicada ao objeto selecionado.");
+                    }
+                }
+            }
+        } else if (group == "material" && (action == "diffuse" || action == "shininess")) {
+            int index;
+            if (!(ss >> index) || index < 0 || index >= (int)app.scene.materials.size()) report("Indice de material invalido.");
+            else if (action == "diffuse") {
+                Vec3 c;
+                if (!(ss >> c.x >> c.y >> c.z) || !std::isfinite(c.x) || !std::isfinite(c.y) || !std::isfinite(c.z)) report("Uso: material diffuse indice r g b");
+                else { app.scene.materials[index].kd = Vec3(std::max(0.0f,std::min(1.0f,c.x)),std::max(0.0f,std::min(1.0f,c.y)),std::max(0.0f,std::min(1.0f,c.z))); app.needsRedraw = true; report("Cor difusa atualizada (RGB 0..1)."); }
+            } else {
+                float value;
+                if (!(ss >> value) || !std::isfinite(value) || value < 1.0f || value > 1024.0f) report("Uso: material shininess indice valor (1..1024)");
+                else { app.scene.materials[index].shininess = value; app.needsRedraw = true; report("Brilho especular atualizado."); }
+            }
+        } else if (group == "light" && (action == "color" || action == "position")) {
+            int index;
+            if (!(ss >> index) || index < 0 || index >= (int)app.scene.lights.size()) report("Indice de luz invalido.");
+            else {
+                Vec3 v;
+                if (!(ss >> v.x >> v.y >> v.z) || !std::isfinite(v.x) || !std::isfinite(v.y) || !std::isfinite(v.z)) report("Uso: light color|position indice x y z");
+                else if (action == "color") { app.scene.lights[index].color = Vec3(std::max(0.0f,std::min(1.0f,v.x)),std::max(0.0f,std::min(1.0f,v.y)),std::max(0.0f,std::min(1.0f,v.z))); app.needsRedraw = true; report("Cor da luz atualizada (RGB 0..1)."); }
+                else { app.scene.lights[index].position = v; app.needsRedraw = true; report("Posicao da luz atualizada."); }
             }
         } else if (group == "light" && action == "intensity") {
             int index; float value;
