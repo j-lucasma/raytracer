@@ -8,6 +8,7 @@
 #include <cstdio>
 #include <sstream>
 #include <cmath>
+#include <vector>
 
 // Wrapper de exportacao PNG implementado em main.cpp.
 int savePNG(const char* filename, int w, int h, int comp, const void* data, int strideBytes);
@@ -104,11 +105,14 @@ inline void drawCommandConsole(AppState& app) {
         if (group.empty()) return;
 
         if (group == "help") {
-            report("camera eye|at|up x y z | camera d valor | camera projection perspective|orthographic|oblique");
-            report("zoom in|out | render resolution 500..1600");
+            report("camera eye|at|up x y z | camera d valor | camera bounds xmin xmax ymin ymax");
+            report("camera projection perspective|orthographic|oblique");
+            report("zoom in|out | render resolution 500..1600 | render aa 1..4");
+            report("scene status");
             report("object move dx dy dz | object rotate x|y|z graus | object scale sx sy sz");
             report("material diffuse indice r g b | material shininess indice valor");
             report("light intensity indice valor | light color indice r g b | light position indice x y z");
+            report("light direction indice x y z (spot/directional)");
         } else if (group == "camera" &&
                    (action == "eye" || action == "at" || action == "up")) {
             Vec3 value;
@@ -152,6 +156,14 @@ inline void drawCommandConsole(AppState& app) {
             else app.camera.zoomOut(1.25f);
             app.needsRedraw = true;
             report("Zoom aplicado.");
+        } else if (group == "scene" && action == "status") {
+            report("Cena: " + std::to_string(app.scene.prims.size()) + " objetos, " + std::to_string(app.scene.materials.size()) + " materiais, " + std::to_string(app.scene.lights.size()) + " luzes.");
+            report("Render: " + std::to_string(app.camera.W) + "x" + std::to_string(app.camera.H) + ", AA=" + std::to_string(app.aaSamples) + ", projecao=" + std::to_string((int)app.camera.mode) + ".");
+            report("Objeto selecionado: " + std::to_string(app.selectedId) + ".");
+        } else if (group == "render" && action == "aa") {
+            int value;
+            if (!(ss >> value) || value < 1 || value > 4) report("Uso: render aa 1..4");
+            else { app.aaSamples = value; app.needsRedraw = true; report("Antialiasing configurado para " + std::to_string(value) + " amostras por eixo."); }
         } else if (group == "render" && action == "resolution") {
             int value;
             if (!(ss >> value) || value < 500 || value > 1600) {
@@ -222,6 +234,13 @@ inline void drawCommandConsole(AppState& app) {
                 else if (action == "color") { app.scene.lights[index].color = Vec3(std::max(0.0f,std::min(1.0f,v.x)),std::max(0.0f,std::min(1.0f,v.y)),std::max(0.0f,std::min(1.0f,v.z))); app.needsRedraw = true; report("Cor da luz atualizada (RGB 0..1)."); }
                 else { app.scene.lights[index].position = v; app.needsRedraw = true; report("Posicao da luz atualizada."); }
             }
+        } else if (group == "light" && action == "direction") {
+            int index; Vec3 direction;
+            if (!(ss >> index >> direction.x >> direction.y >> direction.z) || index < 0 || index >= (int)app.scene.lights.size() || !std::isfinite(direction.x) || !std::isfinite(direction.y) || !std::isfinite(direction.z) || dot(direction,direction) < 1e-8f) {
+                report("Uso: light direction indice x y z (vetor nao nulo)");
+            } else if (app.scene.lights[index].type != LightType::Spot && app.scene.lights[index].type != LightType::Directional) {
+                report("Apenas luzes Spot e Directional possuem direcao.");
+            } else { app.scene.lights[index].direction = normalize(direction); app.needsRedraw = true; report("Direcao da luz atualizada e normalizada."); }
         } else if (group == "light" && action == "intensity") {
             int index; float value;
             if (!(ss >> index >> value) || index < 0 ||
@@ -256,7 +275,8 @@ inline void drawCommandConsole(AppState& app) {
             ImGui::TreePop();
         }
         if (ImGui::TreeNode("Renderizacao")) {
-            ImGui::BulletText("render resolution 500..1600");
+            ImGui::BulletText("render resolution 500..1600 | render aa 1..4");
+            ImGui::BulletText("scene status");
             ImGui::TreePop();
         }
         if (ImGui::TreeNode("Objetos (use a selecao no painel Objetos)")) {
@@ -274,6 +294,7 @@ inline void drawCommandConsole(AppState& app) {
             ImGui::BulletText("light intensity indice valor  (0 a 20)");
             ImGui::BulletText("light color indice r g b  (RGB entre 0 e 1)");
             ImGui::BulletText("light position indice x y z");
+            ImGui::BulletText("light direction indice x y z (Spot/Directional)");
             ImGui::TreePop();
         }
     }
