@@ -23,6 +23,7 @@ struct AppState {
     bool  needsRedraw   = true;
     bool  autoRedraw    = true;   // re-renderiza ao mexer em algo
     int   aaSamples     = 1;      // 1 = rapido
+    int   vanishingPoints = 1;    // preset didatico atual: 1, 2 ou 3
     int   selectedId    = -1;     // objeto selecionado via pick
     bool  showHighlight = false;
     bool  quickPreview  = false;   // render rapido enquanto arrasta
