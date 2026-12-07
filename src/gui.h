@@ -64,11 +64,11 @@ inline bool saveRuntimeConfig(const AppState& app, const std::string& path, std:
     std::ofstream out(tempPath.c_str(), std::ios::out | std::ios::trunc);
     if (!out) { error = "Nao foi possivel criar " + tempPath; return false; }
     out.precision(9);
-    out << "CG_RUNTIME_CONFIG 1\n";
+    out << "CG_RUNTIME_CONFIG 2\n";
     out << app.camera.W << ' ' << app.camera.H << ' ' << app.camera.d << ' '
         << app.camera.xmin << ' ' << app.camera.xmax << ' '
         << app.camera.ymin << ' ' << app.camera.ymax << ' '
-        << (int)app.camera.mode << ' ' << app.aaSamples << '\n';
+        << (int)app.camera.mode << ' ' << app.aaSamples << ' ' << app.vanishingPoints << '\n';
     auto writeVec = [&](const Vec3& v) { out << v.x << ' ' << v.y << ' ' << v.z << '\n'; };
     writeVec(app.camera.eye); writeVec(app.camera.at); writeVec(app.camera.up);
     writeVec(app.skyTop); writeVec(app.skyBottom);
@@ -100,16 +100,19 @@ inline bool loadRuntimeConfig(AppState& app, const std::string& path, std::strin
     std::ifstream in(path.c_str());
     if (!in) { error = "Nao foi possivel abrir " + path; return false; }
     std::string magic; int version = 0;
-    if (!(in >> magic >> version) || magic != "CG_RUNTIME_CONFIG" || version != 1) {
+    if (!(in >> magic >> version) || magic != "CG_RUNTIME_CONFIG" || (version != 1 && version != 2)) {
         error = "Formato de configuracao desconhecido ou versao incompativel."; return false;
     }
-    int width, height, mode, aa;
+    int width, height, mode, aa, vanishingPoints = 0;
     float focal, xmin, xmax, ymin, ymax;
     if (!(in >> width >> height >> focal >> xmin >> xmax >> ymin >> ymax >> mode >> aa) ||
+        (version >= 2 && !(in >> vanishingPoints)) ||
         width < 500 || width > 1600 || height < 500 || height > 1600 ||
         !std::isfinite(focal) || focal <= 0 || !std::isfinite(xmin) ||
         !std::isfinite(xmax) || !std::isfinite(ymin) || !std::isfinite(ymax) ||
-        xmin >= xmax || ymin >= ymax || mode < 0 || mode > 2 || aa < 1 || aa > 4) {
+        xmin >= xmax || ymin >= ymax || mode < 0 || mode > 2 || aa < 1 || aa > 4 ||
+        vanishingPoints < 0 || vanishingPoints > 3 ||
+        (vanishingPoints > 0 && mode != (int)ProjectionMode::Perspective)) {
         error = "Parametros de camera/render invalidos."; return false;
     }
     auto readVec = [&](Vec3& v) {
@@ -177,7 +180,8 @@ inline bool loadRuntimeConfig(AppState& app, const std::string& path, std::strin
     app.camera.ymin = ymin; app.camera.ymax = ymax;
     app.camera.mode = (ProjectionMode)mode;
     app.camera.eye = eye; app.camera.at = at; app.camera.up = up;
-    app.aaSamples = aa; app.skyTop = skyTop; app.skyBottom = skyBottom;
+    app.aaSamples = aa; app.vanishingPoints = vanishingPoints;
+    app.skyTop = skyTop; app.skyBottom = skyBottom;
     for (size_t i = 0; i < np; ++i) {
         app.scene.prims[i].transform = transforms[i];
         app.scene.prims[i].bake();
