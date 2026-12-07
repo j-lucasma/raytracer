@@ -47,6 +47,24 @@ struct Camera {
         v = normalize(cross(w, u));
     }
 
+    // Presets de perspectiva por pontos de fuga, alinhados aos eixos do mundo.
+    // 1VP: frontal; 2VP: yaw; 3VP: yaw + pitch.
+    bool setPerspectivePoints(int points, float yawDegrees = 35.0f, float pitchDegrees = 25.0f) {
+        if (points < 1 || points > 3 || !std::isfinite(yawDegrees) || !std::isfinite(pitchDegrees)) return false;
+        if (mode != ProjectionMode::Perspective) mode = ProjectionMode::Perspective;
+        Vec3 view = at - eye;
+        float distance = view.length();
+        if (!std::isfinite(distance) || distance < 1e-4f) distance = 5.0f;
+        const float yaw = (points == 1 ? 0.0f : yawDegrees) * (float)M_PI / 180.0f;
+        const float pitch = (points == 3 ? pitchDegrees : 0.0f) * (float)M_PI / 180.0f;
+        if (std::abs(pitchDegrees) >= 89.0f || std::abs(yawDegrees) >= 89.0f) return false;
+        const float cp = std::cos(pitch);
+        Vec3 fromTarget(std::sin(yaw) * cp, std::sin(pitch), std::cos(yaw) * cp);
+        eye = at - fromTarget * distance;
+        up = Vec3(0.0f, 1.0f, 0.0f);
+        return true;
+    }
+
     // Mesmo construtor de raios para renderizacao e picking.
     Ray rayAt(float pixelX, float pixelY) const {
         Vec3 u, v, w;
