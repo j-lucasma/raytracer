@@ -28,49 +28,28 @@ static bool DragColor(const char* label, Vec3& c) {
     return ch;
 }
 
-// ---------- Presets de câmera ----------
-static void applyPreset1Ponto(AppState& app) {
-    app.camera.eye = Vec3(2.0f, 2.0f, 6.0f);
-    app.camera.at  = Vec3(2.0f, 2.0f, 2.0f);
-    app.camera.up  = Vec3(0, 1, 0);
-    app.camera.d = 1.5f;
-    app.camera.xmin=-0.6f; app.camera.xmax=0.6f;
-    app.camera.ymin=-0.6f; app.camera.ymax=0.6f;
+// ---------- Presets de camera por pontos de fuga ----------
+static bool applyVanishingPreset(AppState& app, int points, float yaw = 35.0f, float pitch = 25.0f) {
+    if (!app.camera.setPerspectivePoints(points, yaw, pitch)) return false;
+    app.vanishingPoints = points;
     app.camera.mode = ProjectionMode::Perspective;
     app.needsRedraw = true;
+    return true;
 }
-static void applyPreset2Pontos(AppState& app) {
-    app.camera.eye = Vec3(5.5f, 2.0f, 5.5f);
-    app.camera.at  = Vec3(2.0f, 2.0f, 2.0f);
-    app.camera.up  = Vec3(0, 1, 0);
-    app.camera.d = 1.2f;
-    app.camera.xmin=-0.6f; app.camera.xmax=0.6f;
-    app.camera.ymin=-0.6f; app.camera.ymax=0.6f;
-    app.camera.mode = ProjectionMode::Perspective;
-    app.needsRedraw = true;
-}
-static void applyPreset3Pontos(AppState& app) {
-    app.camera.eye = Vec3(5.5f, 3.2f, 5.5f);
-    app.camera.at  = Vec3(2.0f, 1.0f, 2.0f);
-    app.camera.up  = Vec3(0, 1, 0);
-    app.camera.d = 1.2f;
-    app.camera.xmin=-0.6f; app.camera.xmax=0.6f;
-    app.camera.ymin=-0.6f; app.camera.ymax=0.6f;
-    app.camera.mode = ProjectionMode::Perspective;
-    app.needsRedraw = true;
-}
+static void applyPreset1Ponto(AppState& app) { applyVanishingPreset(app, 1); }
+static void applyPreset2Pontos(AppState& app) { applyVanishingPreset(app, 2); }
+static void applyPreset3Pontos(AppState& app) { applyVanishingPreset(app, 3); }
 static void applyPresetPadrao(AppState& app) {
     app.camera.eye = Vec3(1.2f, 1.6f, 4.2f);
-    app.camera.at  = Vec3(2.0f, 1.2f, 2.0f);
-    app.camera.up  = Vec3(0, 1, 0);
+    app.camera.at = Vec3(2.0f, 1.2f, 2.0f);
+    app.camera.up = Vec3(0, 1, 0);
     app.camera.d = 1.0f;
     app.camera.xmin=-0.5f; app.camera.xmax=0.5f;
     app.camera.ymin=-0.5f; app.camera.ymax=0.5f;
     app.camera.mode = ProjectionMode::Perspective;
+    app.vanishingPoints = 0;
     app.needsRedraw = true;
 }
-
-
 
 // Salva/restaura parametros editaveis sem duplicar geometria ou texturas.
 // O arquivo e versionado e so e aplicado depois de validar todos os campos.
@@ -293,8 +272,7 @@ inline void drawCommandConsole(AppState& app) {
                 if (ss >> yaw) { if (!(ss >> pitch)) pitch = 25.0f; }
                 if (!std::isfinite(yaw) || !std::isfinite(pitch) || std::abs(yaw) >= 89.0f || std::abs(pitch) >= 89.0f) {
                     report("Angulos devem ser finitos e estar entre -89 e 89 graus.");
-                } else if (app.camera.setPerspectivePoints(points, yaw, pitch)) {
-                    app.needsRedraw = true;
+                } else if (applyVanishingPreset(app, points, yaw, pitch)) {
                     report("Perspectiva configurada para " + std::to_string(points) + " ponto(s) de fuga.");
                     if (points == 1) report("Modo frontal: dois eixos permanecem paralelos ao plano da imagem.");
                     else if (points == 2) report("Modo angular: verticais permanecem paralelas; dois eixos convergem.");
@@ -573,12 +551,15 @@ inline void drawGUI(AppState& app) {
     }
 
     if (ImGui::CollapsingHeader("Presets de pontos de fuga (req 3.1.2)", ImGuiTreeNodeFlags_DefaultOpen)) {
-        if (ImGui::Button("1 ponto de fuga"))  applyPreset1Ponto(app);
+        ImGui::Text("Modo atual: %s", app.vanishingPoints == 1 ? "1 ponto" : app.vanishingPoints == 2 ? "2 pontos" : app.vanishingPoints == 3 ? "3 pontos" : "Livre / padrao");
+        if (ImGui::Button("1 ponto de fuga")) applyPreset1Ponto(app);
         ImGui::SameLine();
         if (ImGui::Button("2 pontos de fuga")) applyPreset2Pontos(app);
         ImGui::SameLine();
         if (ImGui::Button("3 pontos de fuga")) applyPreset3Pontos(app);
-        if (ImGui::Button("Camera padrao"))    applyPresetPadrao(app);
+        if (ImGui::Button("Camera padrao")) applyPresetPadrao(app);
+        ImGui::TextWrapped("1 ponto: frontal; 2 pontos: camera angular; 3 pontos: camera inclinada.");
+        ImGui::TextDisabled("Os botoes e camera vanishing usam os mesmos presets.");
     }
 
     ImGui::End();
