@@ -9,6 +9,7 @@
 #include <sstream>
 #include <cmath>
 #include <vector>
+#include <fstream>
 
 // Wrapper de exportacao PNG implementado em main.cpp.
 int savePNG(const char* filename, int w, int h, int comp, const void* data, int strideBytes);
@@ -70,6 +71,127 @@ static void applyPresetPadrao(AppState& app) {
 }
 
 
+
+// Salva/restaura parametros editaveis sem duplicar geometria ou texturas.
+// O arquivo e versionado e so e aplicado depois de validar todos os campos.
+inline bool saveRuntimeConfig(const AppState& app, const std::string& path, std::string& error) {
+    const std::string tempPath = path + ".tmp";
+    std::ofstream out(tempPath.c_str(), std::ios::out | std::ios::trunc);
+    if (!out) { error = "Nao foi possivel criar " + tempPath; return false; }
+    out.precision(9);
+    out << "CG_RUNTIME_CONFIG 1\n";
+    out << app.camera.W << ' ' << app.camera.H << ' ' << app.camera.d << ' '
+        << app.camera.xmin << ' ' << app.camera.xmax << ' '
+        << app.camera.ymin << ' ' << app.camera.ymax << ' '
+        << (int)app.camera.mode << ' ' << app.aaSamples << '\n';
+    auto writeVec = [&](const Vec3& v) { out << v.x << ' ' << v.y << ' ' << v.z << '\n'; };
+    writeVec(app.camera.eye); writeVec(app.camera.at); writeVec(app.camera.up);
+    writeVec(app.skyTop); writeVec(app.skyBottom);
+    out << app.scene.prims.size() << ' ' << app.scene.materials.size() << ' '
+        << app.scene.lights.size() << '\n';
+    for (const auto& p : app.scene.prims) {
+        for (float v : p.transform.m) out << v << ' ';
+        out << '\n';
+    }
+    for (const auto& m : app.scene.materials) {
+        writeVec(m.ka); writeVec(m.kd); writeVec(m.ks);
+        out << m.shininess << ' ' << m.reflectivity << ' ' << m.textureId << '\n';
+    }
+    for (const auto& l : app.scene.lights) {
+        out << (int)l.type << '\n';
+        writeVec(l.position); writeVec(l.direction); writeVec(l.color);
+        out << l.intensity << ' ' << l.attA << ' ' << l.attB << ' ' << l.attC
+            << ' ' << l.cosInner << ' ' << l.cosOuter << '\n';
+    }
+    out.close();
+    if (!out) { std::remove(tempPath.c_str()); error = "Falha ao gravar configuracao."; return false; }
+    if (std::rename(tempPath.c_str(), path.c_str()) != 0) {
+        std::remove(tempPath.c_str()); error = "Nao foi possivel finalizar o arquivo de configuracao."; return false;
+    }
+    return true;
+}
+
+inline bool loadRuntimeConfig(AppState& app, const std::string& path, std::string& error) {
+    std::ifstream in(path.c_str());
+    if (!in) { error = "Nao foi possivel abrir " + path; return false; }
+    std::string magic; int version = 0;
+    if (!(in >> magic >> version) || magic != "CG_RUNTIME_CONFIG" || version != 1) {
+        error = "Formato de configuracao desconhecido ou versao incompativel."; return false;
+    }
+    int width, height, mode, aa;
+    float focal, xmin, xmax, ymin, ymax;
+    if (!(in >> width >> height >> focal >> xmin >> xmax >> ymin >> ymax >> mode >> aa) ||
+        width < 500 || width > 1600 || height < 500 || height > 1600 ||
+        !std::isfinite(focal) || focal <= 0 || !std::isfinite(xmin) ||
+        !std::isfinite(xmax) || !std::isfinite(ymin) || !std::isfinite(ymax) ||
+        xmin >= xmax || ymin >= ymax || mode < 0 || mode > 2 || aa < 1 || aa > 4) {
+        error = "Parametros de camera/render invalidos."; return false;
+    }
+    auto readVec = [&](Vec3& v) {
+        return (bool)(in >> v.x >> v.y >> v.z) &&
+            std::isfinite(v.x) && std::isfinite(v.y) && std::isfinite(v.z);
+    };
+    Vec3 eye, at, up, skyTop, skyBottom;
+    if (!readVec(eye) || !readVec(at) || !readVec(up) ||
+        !readVec(skyTop) || !readVec(skyBottom)) {
+        error = "Vetores da configuracao invalidos."; return false;
+    }
+    size_t np, nm, nl;
+    if (!(in >> np >> nm >> nl) || np != app.scene.prims.size() ||
+        nm != app.scene.materials.size() || nl != app.scene.lights.size()) {
+        error = "A configuracao pertence a uma cena com estrutura diferente."; return false;
+    }
+    std::vector<Mat4> transforms(np);
+    for (auto& matrix : transforms) for (float& value : matrix.m) {
+        if (!(in >> value) || !std::isfinite(value)) {
+            error = "Matriz de objeto invalida."; return false;
+        }
+    }
+    std::vector<Material> materials = app.scene.materials;
+    for (auto& m : materials) {
+        if (!readVec(m.ka) || !readVec(m.kd) || !readVec(m.ks) ||
+            !(in >> m.shininess >> m.reflectivity >> m.textureId) ||
+            !std::isfinite(m.shininess) || m.shininess < 1 ||
+            !std::isfinite(m.reflectivity) || m.reflectivity < 0 || m.reflectivity > 1 ||
+            m.textureId < -1 || m.textureId >= (int)app.scene.textures.textures.size()) {
+            error = "Material invalido na configuracao."; return false;
+        }
+    }
+    std::vector<Light> lights = app.scene.lights;
+    for (auto& l : lights) {
+        int type;
+        if (!(in >> type) || type < 0 || type > 3 ||
+            !readVec(l.position) || !readVec(l.direction) || !readVec(l.color) ||
+            !(in >> l.intensity >> l.attA >> l.attB >> l.attC >> l.cosInner >> l.cosOuter) ||
+            !std::isfinite(l.intensity) || l.intensity < 0 || l.intensity > 100 ||
+            !std::isfinite(l.attA) || !std::isfinite(l.attB) || !std::isfinite(l.attC) ||
+            !std::isfinite(l.cosInner) || !std::isfinite(l.cosOuter)) {
+            error = "Luz invalida na configuracao."; return false;
+        }
+        l.type = (LightType)type;
+    }
+    std::string extra;
+    if (in >> extra) { error = "Dados extras inesperados no arquivo."; return false; }
+
+    // Aplicacao transacional: nada muda antes de todos os dados serem validados.
+    app.camera.W = width; app.camera.H = height; app.camera.d = focal;
+    app.camera.xmin = xmin; app.camera.xmax = xmax;
+    app.camera.ymin = ymin; app.camera.ymax = ymax;
+    app.camera.mode = (ProjectionMode)mode;
+    app.camera.eye = eye; app.camera.at = at; app.camera.up = up;
+    app.aaSamples = aa; app.skyTop = skyTop; app.skyBottom = skyBottom;
+    for (size_t i = 0; i < np; ++i) {
+        app.scene.prims[i].transform = transforms[i];
+        app.scene.prims[i].bake();
+    }
+    app.scene.materials.swap(materials);
+    app.scene.lights.swap(lights);
+    app.pixels.assign((size_t)width * height * 3, 255);
+    app.selectedId = -1;
+    app.needsRedraw = true;
+    return true;
+}
+
 // ---------- Console de comandos em tempo real ----------
 // Comandos: help | camera eye x y z | camera at x y z | camera up x y z
 // camera d valor | camera projection perspective|orthographic|oblique
@@ -108,7 +230,7 @@ inline void drawCommandConsole(AppState& app) {
             report("camera eye|at|up x y z | camera d valor | camera bounds xmin xmax ymin ymax");
             report("camera projection perspective|orthographic|oblique");
             report("zoom in|out | render resolution 500..1600 | render aa 1..4");
-            report("scene status");
+            report("scene status | config save [arquivo.cfg] | config load [arquivo.cfg]");
             report("object move dx dy dz | object rotate x|y|z graus | object scale sx sy sz");
             report("material diffuse indice r g b | material shininess indice valor");
             report("light intensity indice valor | light color indice r g b | light position indice x y z");
@@ -156,6 +278,15 @@ inline void drawCommandConsole(AppState& app) {
             else app.camera.zoomOut(1.25f);
             app.needsRedraw = true;
             report("Zoom aplicado.");
+        } else if (group == "config" && (action == "save" || action == "load")) {
+            std::string path;
+            if (!(ss >> path)) path = "raytracer_scene.cfg";
+            std::string message;
+            const bool ok = action == "save"
+                ? saveRuntimeConfig(app, path, message)
+                : loadRuntimeConfig(app, path, message);
+            if (ok) report(std::string(action == "save" ? "Configuracao salva em " : "Configuracao carregada de ") + path + ".");
+            else report("Falha na configuracao: " + message);
         } else if (group == "scene" && action == "status") {
             report("Cena: " + std::to_string(app.scene.prims.size()) + " objetos, " + std::to_string(app.scene.materials.size()) + " materiais, " + std::to_string(app.scene.lights.size()) + " luzes.");
             report("Render: " + std::to_string(app.camera.W) + "x" + std::to_string(app.camera.H) + ", AA=" + std::to_string(app.aaSamples) + ", projecao=" + std::to_string((int)app.camera.mode) + ".");
@@ -277,6 +408,7 @@ inline void drawCommandConsole(AppState& app) {
         if (ImGui::TreeNode("Renderizacao")) {
             ImGui::BulletText("render resolution 500..1600 | render aa 1..4");
             ImGui::BulletText("scene status");
+            ImGui::BulletText("config save [arquivo.cfg] | config load [arquivo.cfg]");
             ImGui::TreePop();
         }
         if (ImGui::TreeNode("Objetos (use a selecao no painel Objetos)")) {
