@@ -74,6 +74,12 @@ static void applyPresetPadrao(AppState& app) {
 
 // Salva/restaura parametros editaveis sem duplicar geometria ou texturas.
 // O arquivo e versionado e so e aplicado depois de validar todos os campos.
+inline bool finiteColor(const Vec3& c) {
+    return std::isfinite(c.x) && std::isfinite(c.y) && std::isfinite(c.z) &&
+           c.x >= 0.0f && c.x <= 1.0f && c.y >= 0.0f && c.y <= 1.0f &&
+           c.z >= 0.0f && c.z <= 1.0f;
+}
+
 inline bool saveRuntimeConfig(const AppState& app, const std::string& path, std::string& error) {
     const std::string tempPath = path + ".tmp";
     std::ofstream out(tempPath.c_str(), std::ios::out | std::ios::trunc);
@@ -142,17 +148,25 @@ inline bool loadRuntimeConfig(AppState& app, const std::string& path, std::strin
         error = "A configuracao pertence a uma cena com estrutura diferente."; return false;
     }
     std::vector<Mat4> transforms(np);
-    for (auto& matrix : transforms) for (float& value : matrix.m) {
-        if (!(in >> value) || !std::isfinite(value)) {
-            error = "Matriz de objeto invalida."; return false;
+    for (auto& matrix : transforms) {
+        for (float& value : matrix.m) {
+            if (!(in >> value) || !std::isfinite(value)) {
+                error = "Matriz de objeto invalida."; return false;
+            }
+        }
+        // Somente matrizes afins sao aceitas pelo pipeline de primitivas.
+        if (std::abs(matrix.m[3]) > 1e-5f || std::abs(matrix.m[7]) > 1e-5f ||
+            std::abs(matrix.m[11]) > 1e-5f || std::abs(matrix.m[15] - 1.0f) > 1e-5f) {
+            error = "Matriz nao afim encontrada na configuracao."; return false;
         }
     }
     std::vector<Material> materials = app.scene.materials;
     for (auto& m : materials) {
         if (!readVec(m.ka) || !readVec(m.kd) || !readVec(m.ks) ||
             !(in >> m.shininess >> m.reflectivity >> m.textureId) ||
-            !std::isfinite(m.shininess) || m.shininess < 1 ||
+            !std::isfinite(m.shininess) || m.shininess < 1 || m.shininess > 4096 ||
             !std::isfinite(m.reflectivity) || m.reflectivity < 0 || m.reflectivity > 1 ||
+            !finiteColor(m.ka) || !finiteColor(m.kd) || !finiteColor(m.ks) ||
             m.textureId < -1 || m.textureId >= (int)app.scene.textures.textures.size()) {
             error = "Material invalido na configuracao."; return false;
         }
@@ -165,7 +179,12 @@ inline bool loadRuntimeConfig(AppState& app, const std::string& path, std::strin
             !(in >> l.intensity >> l.attA >> l.attB >> l.attC >> l.cosInner >> l.cosOuter) ||
             !std::isfinite(l.intensity) || l.intensity < 0 || l.intensity > 100 ||
             !std::isfinite(l.attA) || !std::isfinite(l.attB) || !std::isfinite(l.attC) ||
-            !std::isfinite(l.cosInner) || !std::isfinite(l.cosOuter)) {
+            l.attA < 0 || l.attB < 0 || l.attC < 0 ||
+            !std::isfinite(l.cosInner) || !std::isfinite(l.cosOuter) ||
+            l.cosInner < -1 || l.cosInner > 1 || l.cosOuter < -1 || l.cosOuter > 1 ||
+            l.cosInner < l.cosOuter || !finiteColor(l.color) ||
+            ((type == (int)LightType::Spot || type == (int)LightType::Directional) &&
+             dot(l.direction, l.direction) < 1e-8f)) {
             error = "Luz invalida na configuracao."; return false;
         }
         l.type = (LightType)type;
