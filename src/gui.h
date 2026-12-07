@@ -248,6 +248,7 @@ inline void drawCommandConsole(AppState& app) {
         if (group == "help") {
             report("camera eye|at|up x y z | camera d valor | camera bounds xmin xmax ymin ymax");
             report("camera projection perspective|orthographic|oblique");
+            report("camera vanishing 1|2|3 [yaw_deg pitch_deg]");
             report("zoom in|out | render resolution 500..1600 | render aa 1..4");
             report("scene status | config save [arquivo.cfg] | config load [arquivo.cfg]");
             report("object move dx dy dz | object rotate x|y|z graus | object scale sx sy sz");
@@ -283,6 +284,22 @@ inline void drawCommandConsole(AppState& app) {
             } else {
                 app.camera.xmin=xmin; app.camera.xmax=xmax; app.camera.ymin=ymin; app.camera.ymax=ymax;
                 app.needsRedraw = true; report("Limites do plano de projecao atualizados.");
+            }
+        } else if (group == "camera" && action == "vanishing") {
+            int points = 0; float yaw = 35.0f, pitch = 25.0f;
+            if (!(ss >> points) || points < 1 || points > 3) {
+                report("Uso: camera vanishing 1|2|3 [yaw_deg pitch_deg]");
+            } else {
+                if (ss >> yaw) { if (!(ss >> pitch)) pitch = 25.0f; }
+                if (!std::isfinite(yaw) || !std::isfinite(pitch) || std::abs(yaw) >= 89.0f || std::abs(pitch) >= 89.0f) {
+                    report("Angulos devem ser finitos e estar entre -89 e 89 graus.");
+                } else if (app.camera.setPerspectivePoints(points, yaw, pitch)) {
+                    app.needsRedraw = true;
+                    report("Perspectiva configurada para " + std::to_string(points) + " ponto(s) de fuga.");
+                    if (points == 1) report("Modo frontal: dois eixos permanecem paralelos ao plano da imagem.");
+                    else if (points == 2) report("Modo angular: verticais permanecem paralelas; dois eixos convergem.");
+                    else report("Modo inclinado: as tres familias de eixos convergem.");
+                } else report("Nao foi possivel aplicar a configuracao de pontos de fuga.");
             }
         } else if (group == "camera" && action == "projection") {
             std::string mode; ss >> mode;
@@ -421,6 +438,7 @@ inline void drawCommandConsole(AppState& app) {
             ImGui::BulletText("camera eye x y z | camera at x y z | camera up x y z");
             ImGui::BulletText("camera d valor | camera bounds xmin xmax ymin ymax");
             ImGui::BulletText("camera projection perspective|orthographic|oblique");
+            ImGui::BulletText("camera vanishing 1|2|3 [yaw_deg pitch_deg]");
             ImGui::BulletText("zoom in | zoom out");
             ImGui::TreePop();
         }
