@@ -33,6 +33,39 @@ int main() {
         assert(near(ray.dir.length(), 1.0f));
     }
 
+    // Modos de perspectiva de 1, 2 e 3 pontos de fuga.
+    {
+        Camera vp;
+        vp.at = Vec3(0, 0, 0);
+        vp.eye = Vec3(0, 0, 5);
+        vp.up = Vec3(0, 1, 0);
+        Vec3 bu, bv, bw;
+        assert(vp.setPerspectivePoints(1));
+        vp.basis(bu, bv, bw);
+        assert(std::abs(dot(Vec3(1,0,0), bw)) < 1e-4f);
+        assert(std::abs(dot(Vec3(0,1,0), bw)) < 1e-4f);
+        assert(std::abs(dot(Vec3(0,0,1), bw)) > 0.99f);
+        assert(vp.mode == ProjectionMode::Perspective);
+
+        assert(vp.setPerspectivePoints(2, 35.0f, 25.0f));
+        vp.basis(bu, bv, bw);
+        assert(std::abs(dot(Vec3(0,1,0), bw)) < 1e-4f);
+        assert(std::abs(dot(Vec3(1,0,0), bw)) > 1e-3f);
+        assert(std::abs(dot(Vec3(0,0,1), bw)) > 1e-3f);
+
+        assert(vp.setPerspectivePoints(3, 35.0f, 25.0f));
+        vp.basis(bu, bv, bw);
+        assert(std::abs(dot(Vec3(1,0,0), bw)) > 1e-3f);
+        assert(std::abs(dot(Vec3(0,1,0), bw)) > 1e-3f);
+        assert(std::abs(dot(Vec3(0,0,1), bw)) > 1e-3f);
+        Ray centerRay = vp.primaryRay(vp.W/2, vp.H/2);
+        assert(finiteVec(centerRay.origin) && finiteVec(centerRay.dir));
+        assert(!vp.setPerspectivePoints(4));
+        Vec3 oldEye = vp.eye;
+        assert(!vp.setPerspectivePoints(3, 90.0f, 20.0f));
+        assert(near(vp.eye.x, oldEye.x) && near(vp.eye.y, oldEye.y) && near(vp.eye.z, oldEye.z));
+    }
+
     // Casos degenerados devem continuar produzindo raios finitos.
     camera.eye = camera.at;
     camera.up = Vec3(0, 0, 1);
