@@ -50,11 +50,7 @@ struct Scene {
         std::string line;
         size_t lineNumber = 0;
 
-        auto finite3 = [](const Vec3& p) {
-            return std::isfinite(p.x) && std::isfinite(p.y) &&
-                   std::isfinite(p.z);
-        };
-        auto parseFloat = [](const std::istringstream& stream, float& value) {
+        auto parseFloat = [](std::istringstream& stream, float& value) {
             return static_cast<bool>(stream >> value) && std::isfinite(value);
         };
         auto resolveIndex = [](const std::string& text, size_t count, int& result) {
