@@ -1,7 +1,7 @@
 #include "../src/camera.h"
 #include "../src/mat4.h"
 #include "../src/primitives.h"
-#include "../src/renderer.h""
+#include "../src/renderer.h"
 #include <cassert>
 #include <cmath>
 #include <cstdio>
