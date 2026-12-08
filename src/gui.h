@@ -709,6 +709,7 @@ inline void drawGUI(AppState& app) {
     ImGui::TextWrapped("%s", exportStatus);
 
     ImGui::Text("Ultimo render: %.1f ms", app.lastRenderMs);
+    if (!app.renderError.empty()) ImGui::TextWrapped("Renderizacao: %s", app.renderError.c_str());
     ImGui::End();
 
     // -------- Painel 3: Luzes --------
