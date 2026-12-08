@@ -238,6 +238,7 @@ inline void drawCommandConsole(AppState& app) {
             report("material diffuse indice r g b | material shininess indice valor");
             report("light intensity indice valor | light color indice r g b | light position indice x y z");
             report("light direction indice x y z (spot/directional)");
+            report("light preset neutral|warm|cool");
         } else if (group == "camera" &&
                    (action == "eye" || action == "at" || action == "up")) {
             Vec3 value;
@@ -374,6 +375,19 @@ inline void drawCommandConsole(AppState& app) {
                 if (!(ss >> value) || !std::isfinite(value) || value < 1.0f || value > 1024.0f) report("Uso: material shininess indice valor (1..1024)");
                 else { app.scene.materials[index].shininess = value; app.needsRedraw = true; report("Brilho especular atualizado."); }
             }
+        } else if (group == "light" && action == "preset") {
+            std::string preset; ss >> preset;
+            if (preset != "neutral" && preset != "warm" && preset != "cool") {
+                report("Uso: light preset neutral|warm|cool");
+            } else {
+                for (auto& L : app.scene.lights) {
+                    if (preset == "neutral") L.color = L.type == LightType::Ambient ? Vec3(0.22f,0.22f,0.24f) : Vec3(1.0f,0.96f,0.90f);
+                    else if (preset == "warm") L.color = L.type == LightType::Ambient ? Vec3(0.28f,0.16f,0.08f) : Vec3(1.0f,0.62f,0.30f);
+                    else L.color = L.type == LightType::Ambient ? Vec3(0.10f,0.16f,0.28f) : Vec3(0.48f,0.70f,1.0f);
+                }
+                app.needsRedraw = true;
+                report("Preset de iluminacao aplicado: " + preset + ".");
+            }
         } else if (group == "light" && (action == "color" || action == "position")) {
             int index;
             if (!(ss >> index) || index < 0 || index >= (int)app.scene.lights.size()) report("Indice de luz invalido.");
@@ -446,6 +460,7 @@ inline void drawCommandConsole(AppState& app) {
             ImGui::BulletText("light color indice r g b  (RGB entre 0 e 1)");
             ImGui::BulletText("light position indice x y z");
             ImGui::BulletText("light direction indice x y z (Spot/Directional)");
+            ImGui::BulletText("light preset neutral|warm|cool");
             ImGui::TreePop();
         }
     }
