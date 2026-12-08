@@ -64,6 +64,29 @@ static void applyPresetPadrao(AppState& app) {
     app.needsRedraw = true;
 }
 
+static void applyDemoStep(AppState& app, int step) {
+    // Cada etapa parte da mesma camera-base para permitir comparacao visual justa.
+    applyPresetPadrao(app);
+    switch (step) {
+        case 0: break; // Perspectiva livre
+        case 1: applyVanishingPreset(app, 1); break;
+        case 2: applyVanishingPreset(app, 2); break;
+        case 3: applyVanishingPreset(app, 3); break;
+        case 4:
+            app.camera.mode = ProjectionMode::Orthographic;
+            app.vanishingPoints = 0;
+            app.needsRedraw = true;
+            break;
+        case 5:
+            app.camera.mode = ProjectionMode::Oblique;
+            app.camera.obliqAngle = 45.0f * (float)M_PI / 180.0f;
+            app.camera.obliqK = 0.5f;
+            app.vanishingPoints = 0;
+            app.needsRedraw = true;
+            break;
+    }
+}
+
 // Salva/restaura parametros editaveis sem duplicar geometria ou texturas.
 // O arquivo e versionado e so e aplicado depois de validar todos os campos.
 inline bool finiteColor(const Vec3& c) {
@@ -605,6 +628,48 @@ inline void drawGUI(AppState& app) {
     }
 
     ImGui::End();
+
+    // -------- Painel de demonstracao guiada --------
+    {
+        static int demoStep = 0;
+        static const char* titles[] = {
+            "Perspectiva livre",
+            "Perspectiva com 1 ponto de fuga",
+            "Perspectiva com 2 pontos de fuga",
+            "Perspectiva com 3 pontos de fuga",
+            "Projecao ortografica",
+            "Projecao obliqua"
+        };
+        static const char* explanations[] = {
+            "Camera livre: a orientacao e definida por Eye, At e Up.",
+            "Vista frontal: duas familias de arestas paralelas ao plano da imagem nao convergem; a profundidade converge para um ponto.",
+            "Vista angular: as direcoes horizontais do mundo convergem para dois pontos; as verticais permanecem paralelas.",
+            "Vista inclinada: as tres direcoes principais do mundo possuem componentes de profundidade e podem convergir.",
+            "Projecao paralela: raios de visao paralelos; o tamanho aparente nao diminui com a distancia.",
+            "Projecao obliqua: profundidade e projetada inclinada no plano da imagem."
+        };
+        ImGui::Begin("Demonstracao guiada");
+        ImGui::Text("Etapa %d de %d", demoStep + 1, 6);
+        ImGui::Separator();
+        ImGui::TextWrapped("%s", titles[demoStep]);
+        ImGui::TextWrapped("%s", explanations[demoStep]);
+        if (ImGui::Button("Anterior") && demoStep > 0) {
+            --demoStep;
+            applyDemoStep(app, demoStep);
+        }
+        ImGui::SameLine();
+        if (ImGui::Button("Proxima") && demoStep < 5) {
+            ++demoStep;
+            applyDemoStep(app, demoStep);
+        }
+        ImGui::SameLine();
+        if (ImGui::Button("Reiniciar demonstracao")) {
+            demoStep = 0;
+            applyDemoStep(app, demoStep);
+        }
+        ImGui::TextDisabled("A demonstracao altera somente a camera, nao modifica objetos, materiais ou luzes.");
+        ImGui::End();
+    }
 
     // -------- Painel 2: Render --------
     ImGui::Begin("Render (req 6, 7)");
