@@ -46,7 +46,8 @@ struct Renderer {
 
         for (const auto& primitive : scene.prims) {
             HitRecord hit;
-            if (primitive.intersect(shadowRay, hit) && hit.t < limit) return true;
+            if (primitive.intersect(shadowRay, hit) && std::isfinite(hit.t) &&
+                hit.t > 1e-4f && hit.t < limit) return true;
         }
         return false;
     }
