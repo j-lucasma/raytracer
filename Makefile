@@ -26,6 +26,7 @@ IMGUI_SRC := \
 SRC := src/main.cpp $(IMGUI_SRC)
 OUT := raytracer_gui
 TEST_OUT := core_tests
+TEST_HEADERS := src/camera.h src/mat4.h src/ray.h src/vec3.h src/primitives.h src/scene.h src/renderer.h
 
 all: $(OUT)
 
@@ -36,7 +37,7 @@ $(GLFW_LIB):
 $(OUT): $(GLFW_LIB) $(SRC) src/*.h
 	$(CXX) $(CXXFLAGS) $(INCLUDES) $(SRC) $(GLFW_LIB) -o $(OUT) $(GL_LIBS)
 
-$(TEST_OUT): tests/core_tests.cpp src/camera.h src/mat4.h src/ray.h src/vec3.h
+$(TEST_OUT): tests/core_tests.cpp $(TEST_HEADERS)
 	$(CXX) $(CXXFLAGS) $(INCLUDES) tests/core_tests.cpp -o $(TEST_OUT)
 
 test: $(TEST_OUT)
