@@ -237,9 +237,9 @@ int main() {
 
         {
             std::ofstream file(validPath);
-            file << "v 0 0 0\nv 2 0 0\nv 2 2 0\nv 0 2 0\\";
-            file << "vt 0 0\nvt 1 0\nvt 1 1\nvt 0 1\\";
-            file << "f -4/-4 -3/-3 -2/-2 -1/-1\\";
+            file << "v 0 0 0\nv 2 0 0\nv 2 2 0\nv 0 2 0\n";
+            file << "vt 0 0\nvt 1 0\nvt 1 1\nvt 0 1\n";
+            file << "f -4/-4 -3/-3 -2/-2 -1/-1\n";
         }
         std::vector<Triangle> mesh;
         Triangle sentinel;
@@ -253,7 +253,7 @@ int main() {
 
         {
             std::ofstream file(invalidPath);
-            file << "v 0 0 0\nv 1 0 0\nv 0 1 0\\f 1 2 99\\";
+            file << "v 0 0 0\nv 1 0 0\nv 0 1 0\nf 1 2 99\n";
         }
         const size_t beforeInvalid = mesh.size();
         assert(!objScene.loadOBJ(invalidPath, mesh));
@@ -262,14 +262,14 @@ int main() {
 
         {
             std::ofstream file(malformedPath);
-            file << "v 0 0 0\nv 1 0 0\nv 0 1 0\\f 1 nope 3\\";
+            file << "v 0 0 0\nv 1 0 0\nv 0 1 0\nf 1 nope 3\n";
         }
         assert(!objScene.loadOBJ(malformedPath, mesh));
         assert(mesh.size() == beforeInvalid);
 
         {
             std::ofstream file(nonFinitePath);
-            file << "v nan 0 0\nv 1 0 0\nv 0 1 0\\f 1 2 3\\";
+            file << "v nan 0 0\nv 1 0 0\nv 0 1 0\nf 1 2 3\n";
         }
         assert(!objScene.loadOBJ(nonFinitePath, mesh));
         assert(mesh.size() == beforeInvalid);
