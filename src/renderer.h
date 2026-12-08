@@ -142,8 +142,18 @@ struct Renderer {
 
     // Renderiza a imagem inteira (>= 500x500) com AA — requisitos 6 e 7
     std::vector<uint8_t> render(int W, int H, const std::function<void(int)>& progress = {}) const {
-        std::vector<uint8_t> pixels(W * H * 3);
-        int aa = std::max(1, aaSamples);
+        // Protege a API central contra dimensoes invalidas, overflow e alocacoes
+        // acidentais gigantes. A GUI trabalha normalmente ate 1600x1600.
+        constexpr size_t maxPixels = 16u * 1024u * 1024u;
+        if (W <= 0 || H <= 0) return {};
+        const size_t width = static_cast<size_t>(W);
+        const size_t height = static_cast<size_t>(H);
+        if (width > maxPixels / height || width * height > maxPixels) return {};
+
+        std::vector<uint8_t> pixels(width * height * 3u);
+        // O pipeline oferece ate 4x4 amostras por pixel; limitar aqui evita
+        // custo quadratico inesperado em chamadas fora da interface.
+        int aa = std::clamp(aaSamples, 1, 4);
         for (int j = 0; j < H; ++j) {
             for (int i = 0; i < W; ++i) {
                 Vec3 acc(0);
