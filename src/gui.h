@@ -602,6 +602,32 @@ inline void drawGUI(AppState& app) {
 
     // -------- Painel 3: Luzes --------
     ImGui::Begin("Luzes (req 1.5)");
+    // Presets alteram cor/intensidade e preservam tipo, posicao e direcao.
+    if (ImGui::Button("Luz neutra")) {
+        for (auto& L : app.scene.lights) {
+            if (L.type == LightType::Ambient) L.color = Vec3(0.22f, 0.22f, 0.24f);
+            else { L.color = Vec3(1.0f, 0.96f, 0.90f); L.intensity = std::min(5.0f, std::max(0.1f, L.intensity)); }
+        }
+        app.needsRedraw = true;
+    }
+    ImGui::SameLine();
+    if (ImGui::Button("Luz quente")) {
+        for (auto& L : app.scene.lights) {
+            if (L.type == LightType::Ambient) L.color = Vec3(0.28f, 0.16f, 0.08f);
+            else { L.color = Vec3(1.0f, 0.62f, 0.30f); L.intensity = std::min(5.0f, std::max(0.1f, L.intensity * 1.15f)); }
+        }
+        app.needsRedraw = true;
+    }
+    ImGui::SameLine();
+    if (ImGui::Button("Luz fria")) {
+        for (auto& L : app.scene.lights) {
+            if (L.type == LightType::Ambient) L.color = Vec3(0.10f, 0.16f, 0.28f);
+            else { L.color = Vec3(0.48f, 0.70f, 1.0f); L.intensity = std::min(5.0f, std::max(0.1f, L.intensity)); }
+        }
+        app.needsRedraw = true;
+    }
+    ImGui::TextDisabled("Presets preservam tipo, posicao, direcao e atenuacao das luzes.");
+    ImGui::Separator();
     for (int i = 0; i < (int)app.scene.lights.size(); ++i) {
         auto& L = app.scene.lights[i];
         ImGui::PushID(i);
@@ -706,6 +732,25 @@ inline void drawGUI(AppState& app) {
                 app.needsRedraw = true;
             }
             ImGui::PopID();
+        }
+
+        ImGui::Separator();
+        if (P.materialId >= 0 && P.materialId < (int)app.scene.materials.size()) {
+            Material& selectedMaterial = app.scene.materials[P.materialId];
+            if (ImGui::TreeNode("Editar material selecionado")) {
+                ImGui::Text("Material %d aplicado ao objeto %d", P.materialId, app.selectedId);
+                bool materialChanged = false;
+                materialChanged |= DragColor("Ambiente (Ka)", selectedMaterial.ka);
+                materialChanged |= DragColor("Difuso (Kd)", selectedMaterial.kd);
+                materialChanged |= DragColor("Especular (Ks)", selectedMaterial.ks);
+                materialChanged |= ImGui::SliderFloat("Brilho (shininess)", &selectedMaterial.shininess, 1.0f, 1024.0f, "%.0f");
+                materialChanged |= ImGui::SliderFloat("Reflexao", &selectedMaterial.reflectivity, 0.0f, 1.0f, "%.2f");
+                ImGui::Text("Textura: %s", selectedMaterial.textureId >= 0 ? "aplicada" : "nenhuma");
+                if (materialChanged) app.needsRedraw = true;
+                ImGui::TreePop();
+            }
+        } else {
+            ImGui::TextDisabled("O objeto selecionado nao possui um material valido.");
         }
 
         ImGui::Separator();
