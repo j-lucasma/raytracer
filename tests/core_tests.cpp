@@ -182,6 +182,16 @@ int main() {
         assert(pickRenderer.pick(50, 50) == 0);
         assert(pickRenderer.pick(0, 0) == -1);
 
+        // Referencia de material ausente deve ser ignorada sem acessar memoria invalida.
+        Scene invalidMaterialScene;
+        Primitive invalidMaterialTarget = target;
+        invalidMaterialTarget.materialId = 7;
+        invalidMaterialScene.addPrimitive(invalidMaterialTarget);
+        Renderer safeRenderer(invalidMaterialScene, pickCamera);
+        assert(safeRenderer.pick(50, 50) == -1);
+        Vec3 background = safeRenderer.trace(pickCamera.primaryRay(50, 50), 0);
+        assert(finiteVec(background));
+
         Scene shadowScene;
         Primitive blocker;
         blocker.type = PrimType::Sphere;
