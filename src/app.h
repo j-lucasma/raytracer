@@ -9,6 +9,7 @@
 #include <cstdint>
 #include <chrono>
 #include <cstdio>
+#include <string>
 
 // Estado global compartilhado entre GUI e renderização.
 struct AppState {
@@ -31,6 +32,7 @@ struct AppState {
     // Status
     double lastRenderMs = 0.0;
     double lastPickMs   = 0.0;
+    std::string renderError;
     int    pickX = 0, pickY = 0;
 
     // Preview reduzido para interação fluida (renderiza em 400x400 e
@@ -58,6 +60,16 @@ struct AppState {
     void doRender(int aa) {
         auto t0 = std::chrono::high_resolution_clock::now();
 
+        // Validar a resolucao integral antes de calcular buffers de preview,
+        // destaque ou picking. Evita overflow e impede usar um render vazio.
+        constexpr size_t maxPixels = 16u * 1024u * 1024u;
+        if (camera.W <= 0 || camera.H <= 0 ||
+            static_cast<size_t>(camera.W) > maxPixels / static_cast<size_t>(camera.H)) {
+            renderError = "Resolucao invalida ou acima do limite de 16 megapixels.";
+            needsRedraw = false;
+            return;
+        }
+
         int renderW = camera.W, renderH = camera.H;
         if (quickPreview) {
             renderW = camera.W / 2;
@@ -69,6 +81,13 @@ struct AppState {
         R.aaSamples = aa;
 
         std::vector<uint8_t> newPixels = R.render(renderW, renderH);
+        const size_t expectedRenderBytes =
+            static_cast<size_t>(renderW) * static_cast<size_t>(renderH) * 3u;
+        if (newPixels.size() != expectedRenderBytes) {
+            renderError = "Renderizacao cancelada: framebuffer invalido ou sem memoria.";
+            needsRedraw = false;
+            return;
+        }
 
         if (showHighlight && selectedId >= 0) {
             std::vector<int> idBuffer(renderW * renderH, -1);
@@ -114,6 +133,7 @@ struct AppState {
 
         auto t1 = std::chrono::high_resolution_clock::now();
         lastRenderMs = std::chrono::duration<double, std::milli>(t1 - t0).count();
+        renderError.clear();
         needsRedraw = false;
     }
 };
