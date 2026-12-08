@@ -207,6 +207,19 @@ int main() {
         Renderer emptyRenderer(emptyScene, pickCamera);
         const std::vector<uint8_t> tinyImage = emptyRenderer.render(8, 8);
         assert(tinyImage.size() == 8u * 8u * 3u);
+
+        // Dimensoes invalidas ou acima do limite seguro nao devem alocar
+        // buffers nem provocar overflow no calculo do framebuffer.
+        assert(emptyRenderer.render(0, 8).empty());
+        assert(emptyRenderer.render(8, 0).empty());
+        assert(emptyRenderer.render(-1, 8).empty());
+        assert(emptyRenderer.render(50000, 50000).empty());
+
+        // O limite de AA da API central deve ser aplicado mesmo sem GUI.
+        Renderer boundedAA(emptyScene, pickCamera);
+        boundedAA.aaSamples = 1000000;
+        const std::vector<uint8_t> boundedImage = boundedAA.render(2, 2);
+        assert(boundedImage.size() == 2u * 2u * 3u);
     }
 
     std::puts("Core tests passed: camera, projections, reflection, intersections, picking and shadows.");
