@@ -2,6 +2,7 @@
 #include "scene.h"
 #include "camera.h"
 #include <vector>
+#include <algorithm>
 #include <cstdint>
 #include <cmath>
 #include <random>
