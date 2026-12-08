@@ -39,6 +39,19 @@ static bool applyVanishingPreset(AppState& app, int points, float yaw = 35.0f, f
 static void applyPreset1Ponto(AppState& app) { applyVanishingPreset(app, 1); }
 static void applyPreset2Pontos(AppState& app) { applyVanishingPreset(app, 2); }
 static void applyPreset3Pontos(AppState& app) { applyVanishingPreset(app, 3); }
+static void applyRenderQuality(AppState& app, const std::string& quality) {
+    int resolution = app.camera.W;
+    int samples = app.aaSamples;
+    if (quality == "fast") { resolution = 500; samples = 1; }
+    else if (quality == "balanced") { resolution = 800; samples = 2; }
+    else if (quality == "high") { resolution = 1000; samples = 3; }
+    else return;
+    app.camera.W = app.camera.H = resolution;
+    app.aaSamples = samples;
+    app.pixels.assign((size_t)resolution * (size_t)resolution * 3u, 255);
+    app.quickPreview = false;
+    app.needsRedraw = true;
+}
 static void applyPresetPadrao(AppState& app) {
     app.camera.eye = Vec3(1.2f, 1.6f, 4.2f);
     app.camera.at = Vec3(2.0f, 1.2f, 2.0f);
@@ -233,6 +246,7 @@ inline void drawCommandConsole(AppState& app) {
             report("camera projection perspective|orthographic|oblique");
             report("camera vanishing 1|2|3 [yaw_deg pitch_deg]");
             report("zoom in|out | render resolution 500..1600 | render aa 1..4");
+            report("render quality fast|balanced|high");
             report("scene status | config save [arquivo.cfg] | config load [arquivo.cfg]");
             report("object move dx dy dz | object rotate x|y|z graus | object scale sx sy sz");
             report("material diffuse indice r g b | material shininess indice valor");
@@ -310,6 +324,14 @@ inline void drawCommandConsole(AppState& app) {
             report("Cena: " + std::to_string(app.scene.prims.size()) + " objetos, " + std::to_string(app.scene.materials.size()) + " materiais, " + std::to_string(app.scene.lights.size()) + " luzes.");
             report("Render: " + std::to_string(app.camera.W) + "x" + std::to_string(app.camera.H) + ", AA=" + std::to_string(app.aaSamples) + ", projecao=" + std::to_string((int)app.camera.mode) + ".");
             report("Objeto selecionado: " + std::to_string(app.selectedId) + ".");
+        } else if (group == "render" && action == "quality") {
+            std::string quality; ss >> quality;
+            if (quality != "fast" && quality != "balanced" && quality != "high") {
+                report("Uso: render quality fast|balanced|high");
+            } else {
+                applyRenderQuality(app, quality);
+                report("Qualidade " + quality + ": " + std::to_string(app.camera.W) + "x" + std::to_string(app.camera.H) + ", AA=" + std::to_string(app.aaSamples) + ".");
+            }
         } else if (group == "render" && action == "aa") {
             int value;
             if (!(ss >> value) || value < 1 || value > 4) report("Uso: render aa 1..4");
@@ -461,6 +483,7 @@ inline void drawCommandConsole(AppState& app) {
             ImGui::BulletText("light position indice x y z");
             ImGui::BulletText("light direction indice x y z (Spot/Directional)");
             ImGui::BulletText("light preset neutral|warm|cool");
+            ImGui::BulletText("render quality fast|balanced|high");
             ImGui::TreePop();
         }
     }
@@ -585,6 +608,14 @@ inline void drawGUI(AppState& app) {
 
     // -------- Painel 2: Render --------
     ImGui::Begin("Render (req 6, 7)");
+    ImGui::Text("Presets de qualidade");
+    if (ImGui::Button("Rapido")) applyRenderQuality(app, "fast");
+    ImGui::SameLine();
+    if (ImGui::Button("Equilibrado")) applyRenderQuality(app, "balanced");
+    ImGui::SameLine();
+    if (ImGui::Button("Alta qualidade")) applyRenderQuality(app, "high");
+    ImGui::TextDisabled("Rapido: 500/AA1 | Equilibrado: 800/AA2 | Alto: 1000/AA3");
+    ImGui::Separator();
     ImGui::Text("Resolucao: %d x %d", app.camera.W, app.camera.H);
     int res = app.camera.W;
     if (ImGui::SliderInt("Resolucao", &res, 500, 1600, "%d px")) {
