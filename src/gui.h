@@ -286,8 +286,8 @@ inline void drawCommandConsole(AppState& app) {
         } else if (group == "camera" && action == "projection") {
             std::string mode; ss >> mode;
             if (mode == "perspective") app.camera.mode = ProjectionMode::Perspective;
-            else if (mode == "orthographic") app.camera.mode = ProjectionMode::Orthographic;
-            else if (mode == "oblique") app.camera.mode = ProjectionMode::Oblique;
+            else if (mode == "orthographic") { app.camera.mode = ProjectionMode::Orthographic; app.vanishingPoints = 0; }
+            else if (mode == "oblique") { app.camera.mode = ProjectionMode::Oblique; app.vanishingPoints = 0; }
             else { report("Projecao invalida: perspective, orthographic ou oblique."); return; }
             app.needsRedraw = true;
             report("Projecao atualizada.");
@@ -539,9 +539,9 @@ inline void drawGUI(AppState& app) {
     if (ImGui::CollapsingHeader("Modo de projecao (req 3.1/3.2/3.3)",
                                  ImGuiTreeNodeFlags_DefaultOpen)) {
         int mode = (int)app.camera.mode;
-        if (ImGui::RadioButton("Perspectiva",  &mode, 0)) { app.camera.mode = (ProjectionMode)mode; app.needsRedraw = true; }
-        if (ImGui::RadioButton("Ortografica",  &mode, 1)) { app.camera.mode = (ProjectionMode)mode; app.needsRedraw = true; }
-        if (ImGui::RadioButton("Obliqua",      &mode, 2)) { app.camera.mode = (ProjectionMode)mode; app.needsRedraw = true; }
+        if (ImGui::RadioButton("Perspectiva",  &mode, 0)) { app.camera.mode = (ProjectionMode)mode; app.vanishingPoints = 0; app.needsRedraw = true; }
+        if (ImGui::RadioButton("Ortografica",  &mode, 1)) { app.camera.mode = (ProjectionMode)mode; app.vanishingPoints = 0; app.needsRedraw = true; }
+        if (ImGui::RadioButton("Obliqua",      &mode, 2)) { app.camera.mode = (ProjectionMode)mode; app.vanishingPoints = 0; app.needsRedraw = true; }
 
         if (app.camera.mode == ProjectionMode::Oblique) {
             float ang = app.camera.obliqAngle * 180.0f / (float)M_PI;
