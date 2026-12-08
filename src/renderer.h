@@ -21,7 +21,10 @@ struct Renderer {
         float best = FLT_MAX;
         for (int i = 0; i < (int)scene.prims.size(); ++i) {
             HitRecord rec;
-            if (scene.prims[i].intersect(r, rec) && rec.t < best) {
+            if (scene.prims[i].intersect(r, rec) &&
+                rec.materialId >= 0 &&
+                rec.materialId < (int)scene.materials.size() &&
+                std::isfinite(rec.t) && rec.t > 1e-4f && rec.t < best) {
                 best = rec.t;
                 out = rec;
                 hitPrimId = i;
