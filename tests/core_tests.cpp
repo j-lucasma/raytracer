@@ -203,7 +203,8 @@ int main() {
         assert(!shadowRenderer.inShadow(Vec3(0,0,0), Vec3(0,0,1), Vec3(0,0,4), 1.0f));
         assert(!shadowRenderer.inShadow(Vec3(3,0,0), Vec3(0,0,1), Vec3(3,0,4), 4.0f));
 
-        Renderer emptyRenderer(Scene(), pickCamera);
+        Scene emptyScene;
+        Renderer emptyRenderer(emptyScene, pickCamera);
         const std::vector<uint8_t> tinyImage = emptyRenderer.render(8, 8);
         assert(tinyImage.size() == 8u * 8u * 3u);
     }
