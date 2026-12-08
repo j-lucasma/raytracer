@@ -5,6 +5,10 @@
 #include <cassert>
 #include <cmath>
 #include <cstdio>
+#include <fstream>
+#include <string>
+#include <limits>
+#include "../src/scene.h"
 
 static bool finiteVec(const Vec3& v) {
     return std::isfinite(v.x) && std::isfinite(v.y) && std::isfinite(v.z);
@@ -220,6 +224,62 @@ int main() {
         boundedAA.aaSamples = 1000000;
         const std::vector<uint8_t> boundedImage = boundedAA.render(2, 2);
         assert(boundedImage.size() == 2u * 2u * 3u);
+    }
+
+
+    // Importacao OBJ: triangulacao, indices relativos e falha transacional.
+    {
+        Scene objScene;
+        const std::string validPath = "core_test_valid.obj";
+        const std::string invalidPath = "core_test_invalid.obj";
+        const std::string malformedPath = "core_test_malformed.obj";
+        const std::string nonFinitePath = "core_test_nonfinite.obj";
+
+        {
+            std::ofstream file(validPath);
+            file << "v 0 0 0\\nv 2 0 0\\nv 2 2 0\\nv 0 2 0\\";
+            file << "vt 0 0\\nvt 1 0\\nvt 1 1\\nvt 0 1\\";
+            file << "f -4/-4 -3/-3 -2/-2 -1/-1\\";
+        }
+        std::vector<Triangle> mesh;
+        Triangle sentinel;
+        sentinel.v0 = Vec3(42, 43, 44);
+        mesh.push_back(sentinel);
+        assert(objScene.loadOBJ(validPath, mesh, 2.0f));
+        assert(mesh.size() == 3); // sentinela + dois triangulos do quadrilatero
+        assert(near(mesh[0].v0.x, 42.0f) && near(mesh[0].v0.y, 43.0f));
+        assert(near(mesh[1].v0.z, 0.0f));
+        assert(finiteVec(mesh[1].n0) && finiteVec(mesh[2].n2));
+
+        {
+            std::ofstream file(invalidPath);
+            file << "v 0 0 0\\nv 1 0 0\\nv 0 1 0\\f 1 2 99\\";
+        }
+        const size_t beforeInvalid = mesh.size();
+        assert(!objScene.loadOBJ(invalidPath, mesh));
+        assert(mesh.size() == beforeInvalid);
+        assert(near(mesh[0].v0.x, 42.0f));
+
+        {
+            std::ofstream file(malformedPath);
+            file << "v 0 0 0\\nv 1 0 0\\nv 0 1 0\\f 1 nope 3\\";
+        }
+        assert(!objScene.loadOBJ(malformedPath, mesh));
+        assert(mesh.size() == beforeInvalid);
+
+        {
+            std::ofstream file(nonFinitePath);
+            file << "v nan 0 0\\nv 1 0 0\\nv 0 1 0\\f 1 2 3\\";
+        }
+        assert(!objScene.loadOBJ(nonFinitePath, mesh));
+        assert(mesh.size() == beforeInvalid);
+        assert(!objScene.loadOBJ(validPath, mesh,
+                                 std::numeric_limits<float>::infinity()));
+
+        std::remove(validPath.c_str());
+        std::remove(invalidPath.c_str());
+        std::remove(malformedPath.c_str());
+        std::remove(nonFinitePath.c_str());
     }
 
     std::puts("Core tests passed: camera, projections, reflection, intersections, picking and shadows.");
