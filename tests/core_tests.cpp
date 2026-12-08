@@ -1,6 +1,7 @@
 #include "../src/camera.h"
 #include "../src/mat4.h"
 #include "../src/primitives.h"
+#include "../src/renderer.h""
 #include <cassert>
 #include <cmath>
 #include <cstdio>
@@ -159,6 +160,39 @@ int main() {
         assert(finiteVec(hit.normal));
     }
 
-    std::puts("Core tests passed: camera, projections, reflection and primitive intersections.");
+    // Picking e sombras: os raios de selecao e oclusao devem respeitar intersecoes.
+    {
+        Scene pickScene;
+        pickScene.materials.push_back(Material());
+        Primitive target;
+        target.type = PrimType::Sphere;
+        target.center = Vec3(0, 0, 0);
+        target.radius = 1.0f;
+        target.materialId = 0;
+        pickScene.addPrimitive(target);
+
+        Camera pickCamera;
+        pickCamera.W = 100; pickCamera.H = 100;
+        pickCamera.eye = Vec3(0, 0, 5);
+        pickCamera.at = Vec3(0, 0, 0);
+        pickCamera.up = Vec3(0, 1, 0);
+        pickCamera.xmin = -1; pickCamera.xmax = 1;
+        pickCamera.ymin = -1; pickCamera.ymax = 1;
+        Renderer pickRenderer(pickScene, pickCamera);
+        assert(pickRenderer.pick(50, 50) == 0);
+        assert(pickRenderer.pick(0, 0) == -1);
+
+        Scene shadowScene;
+        Primitive blocker;
+        blocker.type = PrimType::Sphere;
+        blocker.center = Vec3(0, 0, 2);
+        blocker.radius = 0.5f;
+        shadowScene.addPrimitive(blocker);
+        Renderer shadowRenderer(shadowScene, pickCamera);
+        assert(shadowRenderer.inShadow(Vec3(0,0,0), Vec3(0,0,1), Vec3(0,0,4), 4.0f));
+        assert(!shadowRenderer.inShadow(Vec3(3,0,0), Vec3(0,0,1), Vec3(3,0,4), 4.0f));
+    }
+
+    std::puts("Core tests passed: camera, projections, reflection, intersections, picking and shadows.");
     return 0;
 }
