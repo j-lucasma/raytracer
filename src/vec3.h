@@ -17,7 +17,7 @@ struct Vec3 {
     Vec3& operator+=(const Vec3& o) { x+=o.x; y+=o.y; z+=o.z; return *this; }
     Vec3& operator*=(float s) { x*=s; y*=s; z*=s; return *this; }
 
-    float length() const { return std::sqrt(x*x + y*y + z*z); }
+    float length() const { return std::hypot(x, y, z); }
     Vec3 normalized() const { float l = length(); return l > 1e-8f ? (*this)/l : Vec3(0); }
 };
 
