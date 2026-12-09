@@ -6,6 +6,7 @@
 #include <vector>
 #include <limits>
 #include <cfloat>
+#include <cmath>
 
 struct HitRecord {
     float t = FLT_MAX;
@@ -31,6 +32,7 @@ struct Primitive {
     Mat4 transform;        // T·R·S (ou qualquer combinação) — itens 1.4.x
     Mat4 invTransform;     // cache
     Mat4 normalMatrix;     // cache
+    bool transformValid = true;
 
     // Parâmetros locais (no espaço do objeto, ANTES da transform)
     Vec3  center{0,0,0};
@@ -43,8 +45,31 @@ struct Primitive {
     std::vector<Triangle> triangles;
 
     void bake() {
-        invTransform  = transform.inverse();
-        normalMatrix  = transform.normalMatrix();
+        // As transformacoes usadas pelo projeto sao afins. Uma matriz singular
+        // nao possui inversa; Mat4::inverse() retorna identidade nesse caso,
+        // portanto detectamos o problema antes de atualizar os caches.
+        for (float value : transform.m) {
+            if (!std::isfinite(value)) {
+                transformValid = false;
+                invTransform = Mat4();
+                normalMatrix = Mat4();
+                return;
+            }
+        }
+
+        const float det =
+            transform.m[0] * (transform.m[5] * transform.m[10] - transform.m[9] * transform.m[6]) -
+            transform.m[4] * (transform.m[1] * transform.m[10] - transform.m[9] * transform.m[2]) +
+            transform.m[8] * (transform.m[1] * transform.m[6] - transform.m[5] * transform.m[2]);
+        transformValid = std::isfinite(det) && std::abs(det) > 1e-12f;
+        if (!transformValid) {
+            invTransform = Mat4();
+            normalMatrix = Mat4();
+            return;
+        }
+
+        invTransform = transform.inverse();
+        normalMatrix = transform.normalMatrix();
     }
 
     // ---- Interseções (em espaço local) ----
@@ -207,6 +232,10 @@ struct Primitive {
 
     // Interseção com transformação: leva o raio pro espaço do objeto
     bool intersect(const Ray& worldRay, HitRecord& rec) const {
+        if (!transformValid) return false;
+        if (!std::isfinite(worldRay.origin.x) || !std::isfinite(worldRay.origin.y) ||
+            !std::isfinite(worldRay.origin.z) || !std::isfinite(worldRay.dir.x) ||
+            !std::isfinite(worldRay.dir.y) || !std::isfinite(worldRay.dir.z)) return false;
         Ray r(worldRay.origin, worldRay.dir);
         Vec3 o = invTransform.transformPoint(worldRay.origin);
         Vec3 d = invTransform.transformDir(worldRay.dir);
