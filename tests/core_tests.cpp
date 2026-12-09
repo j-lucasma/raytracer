@@ -125,6 +125,23 @@ int main() {
         HitRecord miss;
         assert(!sphere.intersect(missRay, miss));
 
+        // Transformacoes singulares ou nao finitas nao podem ser tratadas
+        // como identidade pelo cache de inversao.
+        Primitive collapsed;
+        collapsed.type = PrimType::Sphere;
+        collapsed.transform = Mat4::scale(Vec3(1.0f, 0.0f, 1.0f));
+        collapsed.bake();
+        HitRecord collapsedHit;
+        assert(!collapsed.transformValid);
+        assert(!collapsed.intersect(hitRay, collapsedHit));
+
+        Primitive nonFiniteTransform;
+        nonFiniteTransform.transform.m[0] = std::numeric_limits<float>::quiet_NaN();
+        nonFiniteTransform.bake();
+        HitRecord nonFiniteHit;
+        assert(!nonFiniteTransform.transformValid);
+        assert(!nonFiniteTransform.intersect(hitRay, nonFiniteHit));
+
         Vec3 mn, mx;
         sphere.computeAABB(mn, mx);
         assert(near(mn.x, 1.0f) && near(mx.x, 3.0f));
