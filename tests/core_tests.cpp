@@ -18,6 +18,27 @@ static bool near(float a, float b, float eps = 1e-4f) {
 }
 
 int main() {
+    // Raios com direcao nula, nao finita ou magnitude extrema.
+    {
+        Ray zeroDirection(Vec3(0, 0, 0), Vec3(0, 0, 0));
+        Ray nanDirection(Vec3(0, 0, 0),
+                         Vec3(std::numeric_limits<float>::quiet_NaN(), 1, 0));
+        Ray hugeDirection(Vec3(0, 0, 0),
+                          Vec3(std::numeric_limits<float>::max(),
+                               std::numeric_limits<float>::max(), 0));
+        assert(!zeroDirection.valid());
+        assert(!nanDirection.valid());
+        assert(hugeDirection.valid());
+        assert(finiteVec(hugeDirection.dir));
+        assert(near(hugeDirection.dir.length(), 1.0f));
+
+        Primitive rayTarget;
+        rayTarget.bake();
+        HitRecord invalidRayHit;
+        assert(!rayTarget.intersect(zeroDirection, invalidRayHit));
+        assert(!rayTarget.intersect(nanDirection, invalidRayHit));
+    }
+
     Camera camera;
     Vec3 u, v, w;
     camera.basis(u, v, w);
