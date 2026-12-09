@@ -232,14 +232,12 @@ struct Primitive {
 
     // Interseção com transformação: leva o raio pro espaço do objeto
     bool intersect(const Ray& worldRay, HitRecord& rec) const {
-        if (!transformValid) return false;
-        if (!std::isfinite(worldRay.origin.x) || !std::isfinite(worldRay.origin.y) ||
-            !std::isfinite(worldRay.origin.z) || !std::isfinite(worldRay.dir.x) ||
-            !std::isfinite(worldRay.dir.y) || !std::isfinite(worldRay.dir.z)) return false;
+        if (!transformValid || !worldRay.valid()) return false;
         Ray r(worldRay.origin, worldRay.dir);
         Vec3 o = invTransform.transformPoint(worldRay.origin);
         Vec3 d = invTransform.transformDir(worldRay.dir);
         Ray local(o, d);
+        if (!local.valid()) return false;
 
         float t, u = 0, v = 0; Vec3 n;
         bool ok = false;
