@@ -1,5 +1,6 @@
 #pragma once
 #include "vec3.h"
+#include <algorithm>
 #include <cmath>
 
 struct Ray {
@@ -8,13 +9,17 @@ struct Ray {
 
     Ray() = default;
 
-    // Mantem a direcao normalizada sem overflow em x*x + y*y + z*z.
-    // Direcoes nulas ou nao finitas tornam o raio invalido (direcao zero).
+    // Escala primeiro pelo maior componente para normalizar mesmo vetores
+    // finitos cuja magnitude matematica excede o maior float representavel.
     Ray(const Vec3& o, const Vec3& d) : origin(o) {
-        const float length = std::hypot(d.x, d.y, d.z);
-        if (std::isfinite(length) && length > 1e-8f) {
-            dir = d / length;
-        }
+        if (!std::isfinite(d.x) || !std::isfinite(d.y) || !std::isfinite(d.z))
+            return;
+        const float scale = std::max({std::abs(d.x), std::abs(d.y), std::abs(d.z)});
+        if (!(scale > 1e-8f)) return;
+        const Vec3 scaled = d / scale;
+        const float length = std::hypot(scaled.x, scaled.y, scaled.z);
+        if (std::isfinite(length) && length > 1e-8f)
+            dir = scaled / length;
     }
 
     bool valid() const {
