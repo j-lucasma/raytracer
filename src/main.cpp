@@ -389,6 +389,68 @@ static bool assertPrimeiroOctante(const Scene& s) {
     }
     return valido;
 }
+// Projeta um ponto do mundo para coordenadas normalizadas da imagem.
+static bool projectWorldPoint(const Camera& camera, const Vec3& point, float& px, float& py) {
+    Vec3 u, v, w;
+    camera.basis(u, v, w);
+    const Vec3 rel = point - camera.eye;
+    float x = dot(rel, u), y = dot(rel, v);
+    const float depth = dot(rel, -w);
+    if (camera.mode == ProjectionMode::Perspective) {
+        if (!std::isfinite(depth) || depth <= 1e-4f) return false;
+        const float focal = (std::isfinite(camera.d) && camera.d > 1e-5f) ? camera.d : 1.0f;
+        x *= focal / depth;
+        y *= focal / depth;
+    } else if (camera.mode == ProjectionMode::Oblique) {
+        const float angle = std::isfinite(camera.obliqAngle) ? camera.obliqAngle : (float)M_PI / 4.0f;
+        const float k = std::isfinite(camera.obliqK) ? camera.obliqK : 0.5f;
+        const float t = depth;
+        x += k * std::cos(angle) * t;
+        y += k * std::sin(angle) * t;
+    }
+    const float width = camera.xmax - camera.xmin;
+    const float height = camera.ymax - camera.ymin;
+    if (!std::isfinite(x) || !std::isfinite(y) || !std::isfinite(width) ||
+        !std::isfinite(height) || width <= 1e-8f || height <= 1e-8f) return false;
+    px = (x - camera.xmin) / width;
+    py = (y - camera.ymin) / height;
+    return std::isfinite(px) && std::isfinite(py);
+}
+
+static void drawWorldAxesOverlay(const AppState& app, const ImVec2& topLeft, float width, float height) {
+    if (!app.showWorldAxes || width <= 1.0f || height <= 1.0f) return;
+    ImDrawList* draw = ImGui::GetWindowDrawList();
+    const ImVec2 bottomRight(topLeft.x + width, topLeft.y + height);
+    draw->PushClipRect(topLeft, bottomRight, true);
+    auto screenPoint = [&](const Vec3& p, ImVec2& out) {
+        float x, y;
+        if (!projectWorldPoint(app.camera, p, x, y)) return false;
+        out = ImVec2(topLeft.x + x * width, topLeft.y + (1.0f - y) * height);
+        return std::isfinite(out.x) && std::isfinite(out.y);
+    };
+    const Vec3 origin(0.0f, 0.0f, 0.0f);
+    ImVec2 o;
+    const bool originVisible = screenPoint(origin, o);
+    const Vec3 directions[3] = {Vec3(1,0,0), Vec3(0,1,0), Vec3(0,0,1)};
+    const ImU32 colors[3] = {IM_COL32(245,75,75,255), IM_COL32(80,225,115,255), IM_COL32(80,160,255,255)};
+    const char* labels[3] = {"X", "Y", "Z"};
+    const float axisLength = 2.5f;
+    for (int i = 0; i < 3; ++i) {
+        ImVec2 end;
+        if (!screenPoint(origin + directions[i] * axisLength, end)) continue;
+        if (originVisible) draw->AddLine(o, end, colors[i], 2.5f);
+        draw->AddCircleFilled(end, 3.5f, colors[i]);
+        if (end.x >= topLeft.x && end.x <= bottomRight.x && end.y >= topLeft.y && end.y <= bottomRight.y)
+            draw->AddText(ImVec2(end.x + 5.0f, end.y - 8.0f), colors[i], labels[i]);
+    }
+    if (originVisible && o.x >= topLeft.x && o.x <= bottomRight.x && o.y >= topLeft.y && o.y <= bottomRight.y) {
+        draw->AddCircleFilled(o, 5.0f, IM_COL32(255,235,90,255));
+        draw->AddCircle(o, 7.0f, IM_COL32(25,25,25,255), 0, 1.5f);
+        draw->AddText(ImVec2(o.x + 8.0f, o.y + 5.0f), IM_COL32(255,245,150,255), "(0,0,0)");
+    }
+    draw->PopClipRect();
+}
+
 struct ImageInteract {
     bool   dragging = false;
     double lastX = 0, lastY = 0;
@@ -466,6 +528,7 @@ int main(int, char**) {
 
         ImVec2 cursor = ImGui::GetCursorScreenPos();
         ImGui::Image((ImTextureID)(intptr_t)app.textureId, ImVec2(drawW, drawH), ImVec2(0,0), ImVec2(1,1));
+        drawWorldAxesOverlay(app, cursor, drawW, drawH);
 
         ImGui::SetCursorScreenPos(cursor);
         ImGui::InvisibleButton("img", ImVec2(drawW, drawH), ImGuiButtonFlags_MouseButtonLeft | ImGuiButtonFlags_MouseButtonRight);
