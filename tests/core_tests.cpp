@@ -50,6 +50,28 @@ int main() {
     assert(std::abs(dot(u, w)) < 1e-4f);
     assert(std::abs(dot(v, w)) < 1e-4f);
 
+    // Projecao de coordenadas do mundo deve ser finita nos tres modos.
+    {
+        Camera projection;
+        projection.eye = Vec3(0, 0, 5);
+        projection.at = Vec3(0, 0, 0);
+        projection.up = Vec3(0, 1, 0);
+        projection.xmin = projection.ymin = -1.0f;
+        projection.xmax = projection.ymax = 1.0f;
+        float px = -1.0f, py = -1.0f;
+        for (ProjectionMode mode : {ProjectionMode::Perspective,
+                                    ProjectionMode::Orthographic,
+                                    ProjectionMode::Oblique}) {
+            projection.mode = mode;
+            assert(projection.projectWorldPoint(Vec3(0,0,0), px, py));
+            assert(std::isfinite(px) && std::isfinite(py));
+        }
+        projection.mode = ProjectionMode::Perspective;
+        assert(!projection.projectWorldPoint(Vec3(0,0,8), px, py)); // atras da camera
+        projection.xmax = projection.xmin;
+        assert(!projection.projectWorldPoint(Vec3(0,0,0), px, py)); // janela degenerada
+    }
+
     for (ProjectionMode mode : {ProjectionMode::Perspective,
                                 ProjectionMode::Orthographic,
                                 ProjectionMode::Oblique}) {
