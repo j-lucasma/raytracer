@@ -28,6 +28,7 @@ struct AppState {
     int   selectedId    = -1;     // objeto selecionado via pick
     bool  showHighlight = false;
     bool  showWorldAxes = true; // sobreposicao dos eixos do mundo, sem afetar a cena
+    bool  exportWorldAxes = false; // inclui os eixos apenas no PNG, sem alterar o framebuffer
     bool  quickPreview  = false;   // render rapido enquanto arrasta
 
     // Status
