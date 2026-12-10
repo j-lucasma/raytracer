@@ -673,6 +673,10 @@ inline void drawGUI(AppState& app) {
 
     // -------- Painel 2: Render --------
     ImGui::Begin("Render (req 6, 7)");
+    ImGui::Text("Visualizacao de coordenadas");
+    ImGui::Checkbox("Mostrar origem e eixos X/Y/Z", &app.showWorldAxes);
+    ImGui::TextDisabled("Sobreposicao do sistema de coordenadas do mundo; nao altera a cena.");
+    ImGui::Separator();
     ImGui::Text("Presets de qualidade");
     if (ImGui::Button("Rapido")) applyRenderQuality(app, "fast");
     ImGui::SameLine();
