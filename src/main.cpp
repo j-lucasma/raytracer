@@ -389,6 +389,41 @@ static bool assertPrimeiroOctante(const Scene& s) {
     }
     return valido;
 }
+static void drawWorldGridOverlay(const AppState& app, const ImVec2& topLeft, float width, float height) {
+    if (!app.showWorldGrid || width <= 1.0f || height <= 1.0f) return;
+    ImDrawList* draw = ImGui::GetWindowDrawList();
+    const ImVec2 bottomRight(topLeft.x + width, topLeft.y + height);
+    draw->PushClipRect(topLeft, bottomRight, true);
+
+    auto screenPoint = [&](const Vec3& p, ImVec2& out) {
+        float x, y;
+        if (!app.camera.projectWorldPoint(p, x, y)) return false;
+        out = ImVec2(topLeft.x + x * width, topLeft.y + (1.0f - y) * height);
+        return std::isfinite(out.x) && std::isfinite(out.y);
+    };
+
+    // Grade no plano horizontal Y=0. Linhas principais a cada cinco unidades.
+    constexpr int extent = 10;
+    for (int i = -extent; i <= extent; ++i) {
+        const bool major = (i % 5 == 0);
+        const ImU32 color = major ? IM_COL32(185, 195, 210, 105)
+                                  : IM_COL32(145, 155, 170, 55);
+        const float thickness = major ? 1.4f : 1.0f;
+        ImVec2 a, b;
+
+        // Linhas paralelas ao eixo Z, em X constante.
+        if (screenPoint(Vec3((float)i, 0.0f, -(float)extent), a) &&
+            screenPoint(Vec3((float)i, 0.0f, (float)extent), b))
+            draw->AddLine(a, b, color, thickness);
+
+        // Linhas paralelas ao eixo X, em Z constante.
+        if (screenPoint(Vec3(-(float)extent, 0.0f, (float)i), a) &&
+            screenPoint(Vec3((float)extent, 0.0f, (float)i), b))
+            draw->AddLine(a, b, color, thickness);
+    }
+    draw->PopClipRect();
+}
+
 static void drawWorldAxesOverlay(const AppState& app, const ImVec2& topLeft, float width, float height) {
     if (!app.showWorldAxes || width <= 1.0f || height <= 1.0f) return;
     ImDrawList* draw = ImGui::GetWindowDrawList();
@@ -500,6 +535,7 @@ int main(int, char**) {
 
         ImVec2 cursor = ImGui::GetCursorScreenPos();
         ImGui::Image((ImTextureID)(intptr_t)app.textureId, ImVec2(drawW, drawH), ImVec2(0,0), ImVec2(1,1));
+        drawWorldGridOverlay(app, cursor, drawW, drawH);
         drawWorldAxesOverlay(app, cursor, drawW, drawH);
 
         ImGui::SetCursorScreenPos(cursor);
