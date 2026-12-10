@@ -64,6 +64,35 @@ struct Camera {
         return true;
     }
 
+    // Projeta um ponto do mundo para coordenadas normalizadas da imagem.
+    // Compartilhado pela sobreposicao de eixos e por futuras ferramentas de gizmo.
+    bool projectWorldPoint(const Vec3& point, float& px, float& py) const {
+        Vec3 u, v, w;
+        basis(u, v, w);
+        const Vec3 rel = point - eye;
+        float x = dot(rel, u), y = dot(rel, v);
+        const float depth = dot(rel, -w);
+        if (mode == ProjectionMode::Perspective) {
+            if (!std::isfinite(depth) || depth <= 1e-4f) return false;
+            const float focal = (std::isfinite(d) && d > 1e-5f) ? d : 1.0f;
+            x *= focal / depth;
+            y *= focal / depth;
+        } else if (mode == ProjectionMode::Oblique) {
+            const float angle = std::isfinite(obliqAngle) ? obliqAngle : (float)M_PI / 4.0f;
+            const float k = std::isfinite(obliqK) ? obliqK : 0.5f;
+            x += k * std::cos(angle) * depth;
+            y += k * std::sin(angle) * depth;
+        }
+        const float width = xmax - xmin;
+        const float height = ymax - ymin;
+        if (!std::isfinite(x) || !std::isfinite(y) ||
+            !std::isfinite(width) || !std::isfinite(height) ||
+            width <= 1e-8f || height <= 1e-8f) return false;
+        px = (x - xmin) / width;
+        py = (y - ymin) / height;
+        return std::isfinite(px) && std::isfinite(py);
+    }
+
     // Mesmo construtor de raios para renderizacao e picking.
     Ray rayAt(float pixelX, float pixelY) const {
         Vec3 u, v, w;
