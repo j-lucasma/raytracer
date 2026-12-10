@@ -27,6 +27,7 @@ struct AppState {
     int   vanishingPoints = 0;    // 0 = livre/padrao; 1, 2 ou 3 = preset didatico
     int   selectedId    = -1;     // objeto selecionado via pick
     bool  showHighlight = false;
+    bool  showWorldAxes = true; // sobreposicao dos eixos do mundo, sem afetar a cena
     bool  quickPreview  = false;   // render rapido enquanto arrasta
 
     // Status
