@@ -389,34 +389,6 @@ static bool assertPrimeiroOctante(const Scene& s) {
     }
     return valido;
 }
-// Projeta um ponto do mundo para coordenadas normalizadas da imagem.
-static bool projectWorldPoint(const Camera& camera, const Vec3& point, float& px, float& py) {
-    Vec3 u, v, w;
-    camera.basis(u, v, w);
-    const Vec3 rel = point - camera.eye;
-    float x = dot(rel, u), y = dot(rel, v);
-    const float depth = dot(rel, -w);
-    if (camera.mode == ProjectionMode::Perspective) {
-        if (!std::isfinite(depth) || depth <= 1e-4f) return false;
-        const float focal = (std::isfinite(camera.d) && camera.d > 1e-5f) ? camera.d : 1.0f;
-        x *= focal / depth;
-        y *= focal / depth;
-    } else if (camera.mode == ProjectionMode::Oblique) {
-        const float angle = std::isfinite(camera.obliqAngle) ? camera.obliqAngle : (float)M_PI / 4.0f;
-        const float k = std::isfinite(camera.obliqK) ? camera.obliqK : 0.5f;
-        const float t = depth;
-        x += k * std::cos(angle) * t;
-        y += k * std::sin(angle) * t;
-    }
-    const float width = camera.xmax - camera.xmin;
-    const float height = camera.ymax - camera.ymin;
-    if (!std::isfinite(x) || !std::isfinite(y) || !std::isfinite(width) ||
-        !std::isfinite(height) || width <= 1e-8f || height <= 1e-8f) return false;
-    px = (x - camera.xmin) / width;
-    py = (y - camera.ymin) / height;
-    return std::isfinite(px) && std::isfinite(py);
-}
-
 static void drawWorldAxesOverlay(const AppState& app, const ImVec2& topLeft, float width, float height) {
     if (!app.showWorldAxes || width <= 1.0f || height <= 1.0f) return;
     ImDrawList* draw = ImGui::GetWindowDrawList();
@@ -424,7 +396,7 @@ static void drawWorldAxesOverlay(const AppState& app, const ImVec2& topLeft, flo
     draw->PushClipRect(topLeft, bottomRight, true);
     auto screenPoint = [&](const Vec3& p, ImVec2& out) {
         float x, y;
-        if (!projectWorldPoint(app.camera, p, x, y)) return false;
+        if (!app.camera.projectWorldPoint(p, x, y)) return false;
         out = ImVec2(topLeft.x + x * width, topLeft.y + (1.0f - y) * height);
         return std::isfinite(out.x) && std::isfinite(out.y);
     };
