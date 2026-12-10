@@ -547,6 +547,69 @@ inline void drawCommandConsole(AppState& app) {
     ImGui::End();
 }
 
+// Rasteriza os eixos do mundo em uma copia do framebuffer para exportacao PNG.
+// O buffer do ray tracer usa origem no canto inferior esquerdo, como a camera.
+inline void setExportPixel(std::vector<uint8_t>& pixels, int w, int h, int x, int y,
+                           uint8_t r, uint8_t g, uint8_t b) {
+    if (x < 0 || x >= w || y < 0 || y >= h) return;
+    const size_t i = (static_cast<size_t>(y) * static_cast<size_t>(w) + static_cast<size_t>(x)) * 3u;
+    if (i + 2 >= pixels.size()) return;
+    pixels[i] = r; pixels[i+1] = g; pixels[i+2] = b;
+}
+
+inline void drawExportLine(std::vector<uint8_t>& pixels, int w, int h,
+                            int x0, int y0, int x1, int y1,
+                            uint8_t r, uint8_t g, uint8_t b) {
+    // Limita os extremos antes do Bresenham para evitar percursos excessivos.
+    x0 = std::max(0, std::min(w - 1, x0)); x1 = std::max(0, std::min(w - 1, x1));
+    y0 = std::max(0, std::min(h - 1, y0)); y1 = std::max(0, std::min(h - 1, y1));
+    const int dx = std::abs(x1 - x0), sx = x0 < x1 ? 1 : -1;
+    const int dy = -std::abs(y1 - y0), sy = y0 < y1 ? 1 : -1;
+    int err = dx + dy;
+    for (;;) {
+        setExportPixel(pixels, w, h, x0, y0, r, g, b);
+        if (x0 == x1 && y0 == y1) break;
+        const int e2 = 2 * err;
+        if (e2 >= dy) { err += dy; x0 += sx; }
+        if (e2 <= dx) { err += dx; y0 += sy; }
+    }
+}
+
+inline std::vector<uint8_t> makePNGExportPixels(const AppState& app) {
+    std::vector<uint8_t> output = app.pixels;
+    const int w = app.camera.W, h = app.camera.H;
+    if (!app.exportWorldAxes || w <= 0 || h <= 0 ||
+        output.size() != static_cast<size_t>(w) * static_cast<size_t>(h) * 3u) return output;
+    auto project = [&](const Vec3& p, int& x, int& y) {
+        float nx, ny;
+        if (!app.camera.projectWorldPoint(p, nx, ny) || nx < 0.0f || nx > 1.0f || ny < 0.0f || ny > 1.0f) return false;
+        x = static_cast<int>(std::lround(nx * (w - 1)));
+        y = static_cast<int>(std::lround(ny * (h - 1)));
+        return true;
+    };
+    int ox, oy;
+    const Vec3 origin(0,0,0);
+    if (!project(origin, ox, oy)) return output;
+    const Vec3 directions[3] = {Vec3(1,0,0), Vec3(0,1,0), Vec3(0,0,1)};
+    const uint8_t colors[3][3] = {{245,75,75},{80,225,115},{80,160,255}};
+    for (int axis = 0; axis < 3; ++axis) {
+        int ex, ey;
+        if (!project(origin + directions[axis] * 2.5f, ex, ey)) continue;
+        drawExportLine(output, w, h, ox, oy, ex, ey,
+                       colors[axis][0], colors[axis][1], colors[axis][2]);
+        for (int yy = -2; yy <= 2; ++yy)
+            for (int xx = -2; xx <= 2; ++xx)
+                if (xx*xx + yy*yy <= 4)
+                    setExportPixel(output, w, h, ex+xx, ey+yy,
+                                   colors[axis][0], colors[axis][1], colors[axis][2]);
+    }
+    for (int yy = -3; yy <= 3; ++yy)
+        for (int xx = -3; xx <= 3; ++xx)
+            if (xx*xx + yy*yy <= 9)
+                setExportPixel(output, w, h, ox+xx, oy+yy, 255,235,90);
+    return output;
+}
+
 // ---------- Painel principal (chamado a cada frame) ----------
 inline void drawGUI(AppState& app) {
     static char exportStatus[128] = "Nenhuma imagem exportada nesta sessão.";
@@ -701,9 +764,12 @@ inline void drawGUI(AppState& app) {
     ImGui::SameLine();
     if (ImGui::Button("Redesenhar agora")) app.needsRedraw = true;
     ImGui::Separator();
+    ImGui::Checkbox("Incluir eixos do mundo no PNG", &app.exportWorldAxes);
+    ImGui::TextDisabled("A exportacao usa uma copia; a imagem renderizada permanece limpa.");
     if (ImGui::Button("Salvar imagem PNG (raycast_render.png)")) {
+        const std::vector<uint8_t> exportPixels = makePNGExportPixels(app);
         const int saved = savePNG("raycast_render.png",
-            app.camera.W, app.camera.H, 3, app.pixels.data(), app.camera.W * 3);
+            app.camera.W, app.camera.H, 3, exportPixels.data(), app.camera.W * 3);
         if (saved) {
             std::snprintf(exportStatus, sizeof(exportStatus), "Imagem PNG salva com sucesso.");
         } else {
