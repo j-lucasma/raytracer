@@ -900,6 +900,41 @@ inline void drawGUI(AppState& app) {
                 app.needsRedraw = true;
             }
         }
+
+        if (ImGui::TreeNode("Diagnostico de coordenadas do mundo")) {
+            ImGui::Text("Translacao mundial: X %.3f | Y %.3f | Z %.3f",
+                        P.transform.m[12], P.transform.m[13], P.transform.m[14]);
+            if (!P.transformValid) {
+                ImGui::TextColored(ImVec4(1.0f, 0.35f, 0.30f, 1.0f),
+                                   "Transformacao invalida ou singular.");
+            } else if (P.type == PrimType::Plane) {
+                ImGui::TextDisabled("Plano: AABB nao representa uma extensao finita.");
+            } else {
+                Vec3 boundsMin, boundsMax;
+                P.computeAABB(boundsMin, boundsMax);
+                const bool finiteBounds =
+                    std::isfinite(boundsMin.x) && std::isfinite(boundsMin.y) && std::isfinite(boundsMin.z) &&
+                    std::isfinite(boundsMax.x) && std::isfinite(boundsMax.y) && std::isfinite(boundsMax.z) &&
+                    boundsMin.x <= boundsMax.x && boundsMin.y <= boundsMax.y && boundsMin.z <= boundsMax.z;
+                if (finiteBounds) {
+                    ImGui::Text("AABB minimo: (%.3f, %.3f, %.3f)", boundsMin.x, boundsMin.y, boundsMin.z);
+                    ImGui::Text("AABB maximo: (%.3f, %.3f, %.3f)", boundsMax.x, boundsMax.y, boundsMax.z);
+                    const bool firstOctant = boundsMin.x >= -1e-5f &&
+                                             boundsMin.y >= -1e-5f &&
+                                             boundsMin.z >= -1e-5f;
+                    if (firstOctant)
+                        ImGui::TextColored(ImVec4(0.35f, 0.90f, 0.45f, 1.0f),
+                                           "Dentro do primeiro octante (AABB).");
+                    else
+                        ImGui::TextColored(ImVec4(1.0f, 0.55f, 0.30f, 1.0f),
+                                           "AABB cruza ou ultrapassa um eixo negativo.");
+                } else {
+                    ImGui::TextDisabled("Limites indisponiveis para esta geometria.");
+                }
+            }
+            ImGui::TextDisabled("AABB = caixa alinhada aos eixos que envolve a geometria transformada.");
+            ImGui::TreePop();
+        }
         
         ImGui::Separator();
         ImGui::Text("Material da primitiva:");
